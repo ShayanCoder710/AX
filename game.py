@@ -61,12 +61,33 @@ def clamp(v, a, b):
     return max(a, min(b, v))
 
 
+_ci_cache = {}
+
+
 def ci(c):
-    return (int(clamp(c[0], 0, 255)), int(clamp(c[1], 0, 255)), int(clamp(c[2], 0, 255)))
+    c = tuple(c)
+    ent = _ci_cache.get(c)
+    if ent is None:
+        ent = (int(clamp(c[0], 0, 255)), int(clamp(c[1], 0, 255)), int(clamp(c[2], 0, 255)))
+        _ci_cache[c] = ent
+        if len(_ci_cache) > 2000:
+            _ci_cache.clear()
+    return ent
+
+
+_shade_cache = {}
 
 
 def shade(c, k):
-    return ci((c[0] * k, c[1] * k, c[2] * k))
+    c = tuple(c)
+    key = (c, round(k * 64) / 64)
+    ent = _shade_cache.get(key)
+    if ent is None:
+        ent = ci((c[0] * k, c[1] * k, c[2] * k))
+        _shade_cache[key] = ent
+        if len(_shade_cache) > 2000:
+            _shade_cache.clear()
+    return ent
 
 
 def mix(a, b, t):
@@ -106,8 +127,21 @@ def font(sz):
     return _fonts[sz]
 
 
+_text_cache = {}
+
+
 def text(surf, s, sz, x, y, col=WHITE, center=False, right=False, shadow=True):
-    img = font(sz).render(s, True, col)
+    col = tuple(col)
+    key = (s, sz, col, shadow)
+    ent = _text_cache.get(key)
+    if ent is None:
+        img = font(sz).render(s, True, col)
+        sh = font(sz).render(s, True, (0, 0, 0)) if shadow else None
+        ent = (img, sh)
+        _text_cache[key] = ent
+        if len(_text_cache) > 1200:
+            _text_cache.clear()
+    img, sh = ent
     r = img.get_rect()
     if center:
         r.center = (int(x), int(y))
@@ -115,8 +149,7 @@ def text(surf, s, sz, x, y, col=WHITE, center=False, right=False, shadow=True):
         r.topright = (int(x), int(y))
     else:
         r.topleft = (int(x), int(y))
-    if shadow:
-        sh = font(sz).render(s, True, (0, 0, 0))
+    if sh is not None:
         surf.blit(sh, (r.x + 2, r.y + 2))
     surf.blit(img, r)
 
@@ -159,6 +192,7 @@ _glow = {}
 def glow(surf, x, y, r, col, a=200):
     r = max(2, int(r))
     col = tuple(col)
+    a = min(255, int(round(a / 8) * 8))
     key = (r, col, a)
     s = _glow.get(key)
     if s is None:
@@ -168,6 +202,8 @@ def glow(surf, x, y, r, col, a=200):
             k = (1 - i / r) ** 1.6 * a / 255
             pygame.draw.circle(s, ci((col[0] * k, col[1] * k, col[2] * k)), (r, r), i)
         _glow[key] = s
+        if len(_glow) > 500:
+            _glow.clear()
     surf.blit(s, (int(x - r), int(y - r)), special_flags=pygame.BLEND_ADD)
 
 
@@ -3545,7 +3581,6 @@ class Game:
     def draw_world(self, c):
         r = self.room
         cx, cy = int(self.camx), int(self.camy)
-        c.fill(OUT)
         c.blit(r.bg, (-cx, -cy))
         th = self.theme
         t = self.t
@@ -3561,7 +3596,7 @@ class Game:
                 fh = 3 + int(2 * math.sin(t * 0.3 + tx))
                 pygame.draw.polygon(c, th["torch"], [(X - 2, Y + 2), (X, Y - fh), (X + 2, Y + 2)])
                 pygame.draw.polygon(c, (255, 255, 220), [(X - 1, Y + 2), (X, Y - fh // 2), (X + 1, Y + 2)])
-                glow(c, X, Y + 12, 34 + int(3 * math.sin(t * 0.2 + tx)), th["torch"], 95)
+                glow(c, X, Y + 12, 34 + (int(3 * math.sin(t * 0.2 + tx)) // 2) * 2, th["torch"], 95)
                 if t % 22 == (tx * 7 + ty * 13) % 22:
                     self.parts.append([tx * T + 8 + random.uniform(-2, 2), ty * T + 2, random.uniform(-0.1, 0.1),
                                        -0.35, 20, 20, (255, 170, 70), 1, -0.015])
@@ -3649,7 +3684,8 @@ class Game:
                 a.draw(c, a.x - cx, a.y - cy, self)
             else:
                 a.draw(c, a.x - cx, a.y - cy)
-                if len([q for q in self.players if q is not None]) > 1:
+                alive = [q for q in self.players if q is not None]
+                if len(alive) > 1:
                     ptext(c, a.name, a.x - cx, a.y - cy - 14, PARTY_COLORS.get(a.pid, (255, 255, 255)), 11)
         # bullets
         for b in self.bullets:
@@ -3830,6 +3866,8 @@ class Game:
         pygame.draw.rect(s, (90, 86, 130), (x, y, w, h), 1, border_radius=5)
 
     def draw_ui(self, s):
+        alive = [q for q in self.players if q is not None]
+        pc = len(alive)
         p = self.local_player()
         f = FORMS[p.form]
         self.bar(s, 16, 14, 300, 24, p.hp / p.max_hp, (225, 60, 80))
@@ -3865,11 +3903,9 @@ class Game:
         text(s, "SCORE %d" % self.score, 40, SW - 18, 14, (255, 240, 150), right=True)
         text(s, "FLOOR %d    COINS %d" % (self.floor, self.coins), 26, SW - 18, 52, (210, 210, 255), right=True)
         text(s, "BEST %d" % self.hi, 20, SW - 18, 82, (160, 160, 200), right=True)
-        if len([q for q in self.players if q is not None]) > 1:
+        if pc > 1:
             yy = 280
-            for q in self.players:
-                if q is None:
-                    continue
+            for q in alive:
                 col = PARTY_COLORS.get(q.pid, (255, 255, 255))
                 if q.hp <= 0:
                     text(s, q.name.upper() + "  OUT", 22, 16, yy + 8, (110, 110, 140))
@@ -3878,9 +3914,9 @@ class Game:
                     self.bar(s, 16, yy + 14, 160, 6, q.energy / q.max_energy, (255, 190, 60), (24, 18, 34))
                     text(s, q.name, 22, 184, yy + 2, col)
                 yy += 52
-            text(s, "CO-OP  %d/%d PLAYERS" % (len([q for q in self.players if q is not None]), 1 + netplay.MAX_CLIENTS),
+            text(s, "CO-OP  %d/%d PLAYERS" % (pc, 1 + netplay.MAX_CLIENTS),
                  20, 16, yy + 2, (150, 220, 250))
-        if self.mode == "host" and len([q for q in self.players if q is not None]) < 2:
+        if self.mode == "host" and pc < 2:
             text(s, "CO-OP HOST", 30, SW // 2, 190, (150, 255, 180), center=True)
             text(s, "SHARE THIS ROOM CODE:   %s" % self.host_room_code.upper(), 40, SW // 2, 230, (255, 255, 255), center=True)
             text(s, "Your friend presses J and enters this code", 24, SW // 2, 268, (190, 190, 220), center=True)
@@ -4159,7 +4195,7 @@ def main():
         if int_scale and sc >= 1:
             sc = int(sc)
         size = (max(1, int(SW * sc)), max(1, int(SH * sc)))
-        frame = pygame.transform.scale(screen, size)   # nearest = crisp pixels
+        frame = screen if size == (SW, SH) else pygame.transform.scale(screen, size)   # nearest = crisp pixels
         window.fill((0, 0, 0))
         window.blit(frame, ((ww - size[0]) // 2, (wh - size[1]) // 2))
         pygame.display.flip()
