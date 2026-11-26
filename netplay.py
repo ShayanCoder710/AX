@@ -1,6 +1,7 @@
 import json
 import os
 import queue
+import re
 import threading
 import time
 import urllib.parse
@@ -9,6 +10,8 @@ import urllib.request
 HUB_URL = os.environ.get("MORPH_HUB_URL", "https://morph-strike.xo.je/index.php").strip()
 POLL_EVERY = 0.3
 MAX_CLIENTS = 3
+_COOKIE_FILE = os.path.join(os.path.expanduser("~"), ".morph_strike_hub_cookie")
+_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
 
 def _clean_room(room):
@@ -18,11 +21,170 @@ def _clean_room(room):
     return value
 
 
+def _gmul(a, b):
+    r = 0
+    for _ in range(8):
+        if b & 1:
+            r ^= a
+        hi = a & 0x80
+        a = ((a << 1) & 0xff) ^ (0x1b if hi else 0)
+        b >>= 1
+    return r
+
+
+def _gf_inv(x):
+    if x == 0:
+        return 0
+    r = 1
+    base = x
+    e = 254
+    while e:
+        if e & 1:
+            r = _gmul(r, base)
+        base = _gmul(base, base)
+        e >>= 1
+    return r
+
+
+def _sbox_byte(x):
+    inv = _gf_inv(x)
+    s = inv
+    out = inv
+    for _ in range(4):
+        s = ((s << 1) | (s >> 7)) & 0xff
+        out ^= s
+    return (out ^ 0x63) & 0xff
+
+
+_SBOX = [_sbox_byte(i) for i in range(256)]
+_INV_SBOX = [0] * 256
+for _i, _v in enumerate(_SBOX):
+    _INV_SBOX[_v] = _i
+_RCON = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36]
+
+
+def _expand_key128(key):
+    w = [list(key[4 * i:4 * i + 4]) for i in range(4)]
+    for i in range(4, 44):
+        t = w[i - 1]
+        if i % 4 == 0:
+            rot = [t[1], t[2], t[3], t[0]]
+            t = [_SBOX[rot[0]] ^ _RCON[i // 4 - 1], _SBOX[rot[1]], _SBOX[rot[2]], _SBOX[rot[3]]]
+        w.append([w[i - 4][j] ^ t[j] for j in range(4)])
+    return w
+
+
+def _roundkeys(w):
+    rk = []
+    for R in range(11):
+        row = []
+        for c in range(4):
+            for r in range(4):
+                row.append(w[4 * R + c][r])
+        rk.append(row)
+    return rk
+
+
+def _inv_shift_rows(s):
+    t = [0] * 16
+    for r in range(4):
+        for c in range(4):
+            t[r + 4 * c] = s[r + 4 * ((c - r) % 4)]
+    return t
+
+
+def _inv_mix_columns(s):
+    m = [0] * 16
+    for c in range(4):
+        col = s[4 * c:4 * c + 4]
+        m[4 * c + 0] = _gmul(col[0], 14) ^ _gmul(col[1], 11) ^ _gmul(col[2], 13) ^ _gmul(col[3], 9)
+        m[4 * c + 1] = _gmul(col[0], 9) ^ _gmul(col[1], 14) ^ _gmul(col[2], 11) ^ _gmul(col[3], 13)
+        m[4 * c + 2] = _gmul(col[0], 13) ^ _gmul(col[1], 9) ^ _gmul(col[2], 14) ^ _gmul(col[3], 11)
+        m[4 * c + 3] = _gmul(col[0], 11) ^ _gmul(col[1], 13) ^ _gmul(col[2], 9) ^ _gmul(col[3], 14)
+    return m
+
+
+def _aes128_ecb_decrypt_block(block16, key16):
+    w = _expand_key128(list(key16))
+    rk = _roundkeys(w)
+    s = list(block16)
+    s = [a ^ b for a, b in zip(s, rk[10])]
+    for rnd in range(9, 0, -1):
+        s = [_INV_SBOX[x] for x in s]
+        s = _inv_shift_rows(s)
+        s = [a ^ b for a, b in zip(s, rk[rnd])]
+        s = _inv_mix_columns(s)
+    s = [_INV_SBOX[x] for x in s]
+    s = _inv_shift_rows(s)
+    s = [a ^ b for a, b in zip(s, rk[0])]
+    return bytes(s)
+
+
+def _waf_aes_cbc(data, key16, iv16):
+    out = bytearray()
+    prev = list(iv16)
+    for i in range(0, len(data), 16):
+        dec = _aes128_ecb_decrypt_block(list(data[i:i + 16]), key16)
+        out += bytes(a ^ b for a, b in zip(dec, prev))
+        prev = list(data[i:i + 16])
+    return bytes(out)
+
+
+def _load_cookie():
+    try:
+        raw = json.load(open(_COOKIE_FILE, "r"))
+        if time.time() - float(raw.get("ts", 0)) < 5 * 3600 and raw.get("c"):
+            return raw["c"]
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def _save_cookie(cookie):
+    try:
+        with open(_COOKIE_FILE, "w") as fh:
+            json.dump({"c": cookie, "ts": time.time()}, fh)
+    except OSError:
+        pass
+
+
+def _solve_waf():
+    text = _http(None, None, 20.0)
+    hexes = re.findall(r'toNumbers\("([0-9a-f]+)"\)', text)
+    if len(hexes) < 3:
+        return None
+    try:
+        cookie = _waf_aes_cbc(bytes.fromhex(hexes[2]), bytes.fromhex(hexes[0]), bytes.fromhex(hexes[1])).hex()
+    except (ValueError, IndexError):
+        return None
+    _save_cookie(cookie)
+    return cookie
+
+
+def _http(body, cookie, timeout):
+    headers = {"User-Agent": _UA, "Accept": "application/json, text/plain, */*"}
+    if body is not None:
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    if cookie:
+        headers["Cookie"] = "__test=" + cookie
+    req = urllib.request.Request(HUB_URL, data=body, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", "replace")
+
+
 def _post(params, timeout=8.0):
     body = urllib.parse.urlencode(params).encode("utf-8")
-    req = urllib.request.Request(HUB_URL, data=body)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    cookie = _load_cookie()
+    for _ in range(3):
+        text = _http(body, cookie, timeout)
+        try:
+            return json.loads(text)
+        except (ValueError, TypeError):
+            solved = _solve_waf()
+            if not solved:
+                raise RuntimeError("relay unreachable")
+            cookie = solved
+    raise RuntimeError("relay unreachable")
 
 
 class _Hub:
