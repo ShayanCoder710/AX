@@ -27,9 +27,11 @@ import sys
 import os
 import array
 import json
+import threading
 from collections import deque
 
 import pygame
+import netplay
 
 SW, SH = 1280, 720
 PX = 4                       # pixel scale (low-res canvas -> screen)
@@ -74,6 +76,26 @@ def mix(a, b, t):
 def angdiff(a, b):
     return (a - b + math.pi) % (2 * math.pi) - math.pi
 
+
+class KState:
+    __slots__ = ("k",)
+
+    def __init__(self, pressed=()):
+        self.k = set(pressed)
+
+    def __getitem__(self, i):
+        return i in self.k
+
+
+NET_KEYS = (
+            pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d,
+            pygame.K_j, pygame.K_z,
+            pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN,
+            pygame.K_SPACE, pygame.K_LSHIFT, pygame.K_RSHIFT,
+            pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5,
+            pygame.K_q, pygame.K_e, pygame.K_TAB, pygame.K_b, pygame.K_f, pygame.K_k, pygame.K_x)
+
+PARTY_COLORS = {0: (255, 255, 255), 1: (120, 255, 180), 2: (255, 205, 120), 3: (150, 190, 255)}
 
 _fonts = {}
 
@@ -869,7 +891,9 @@ def move_ent(room, e, vx, vy, enemy):
 
 # ------------------------------------------------------------------ player
 class Player:
-    def __init__(self):
+    def __init__(self, name="Shayan"):
+        self.name = name
+        self.pid = 0
         self.x, self.y = RPW / 2, RPH / 2
         self.vx = self.vy = self.kx = self.ky = 0.0
         self.hw = self.hh = 4
@@ -1030,7 +1054,7 @@ class Player:
         sfx("hurt")
         if self.hp <= 0:
             self.hp = 0
-            g.game_over()
+            g.on_player_death(self)
         return True
 
     def transform(self, g, idx):
@@ -1356,7 +1380,7 @@ class Enemy:
         if silent:
             return
         g.score += int(self.val * g.mult())
-        p = g.player
+        p = g.nearest_player(self.x, self.y)
         if p.leech:
             p.hp = min(p.max_hp, p.hp + p.leech)
         if self.kind == "boss":
@@ -1384,7 +1408,7 @@ class Enemy:
         move_ent(room, self, vx + sx, vy + sy, True)
 
     def path_vec(self, g, tx=None, ty=None):
-        p = g.player
+        p = g.nearest_player(self.x, self.y)
         tx = p.x if tx is None else tx
         ty = p.y if ty is None else ty
         room = g.room
@@ -1416,7 +1440,7 @@ class Enemy:
         return (cx_ - self.x) / d, (cy_ - self.y) / d
 
     def away_vec(self, g):
-        p = g.player
+        p = g.nearest_player(self.x, self.y)
         room = g.room
         best, bv = -1e9, (0.0, 0.0)
         for i in range(16):
@@ -1443,7 +1467,7 @@ class Enemy:
 
     # ---- update
     def update(self, g):
-        p = g.player
+        p = g.nearest_player(self.x, self.y)
         room = g.room
         self.t += 1
         if self.spawn_t > 0:
@@ -2136,11 +2160,30 @@ class Game:
         self.toast_txt = ""
         self.menu_msg = ""
         self.save_info = self.read_save_info()
+        self.coop = False
+        self.mode = "solo"
+        self.host = None
+        self.client = None
+        self.my_pid = 0
+        self.host_ip = None
+        self.host_room_code = ""
+        self.host_pending = False
+        self.seq = 0
+        self.world_ready = False
+        self.jf = 0
+        self.jaddr = ""
+        self.jroom = ""
+        self.jname = "P%d" % random.randint(2, 99)
+        self.jmsg = ""
         self.reset()
 
     def reset(self):
         self.floor = 1
-        self.player = Player()
+        self.players = [Player()]
+        self.player = self.players[0]
+        self.remote_state = {}
+        self.remote_prev = {}
+        self.net_key = None
         self.bullets, self.parts, self.texts, self.fx = [], [], [], []
         self.score = 0
         self.coins = 0
@@ -2265,6 +2308,17 @@ class Game:
         elif first:
             p.x, p.y = CX * T + 8, CY * T + 8
         p.vx = p.vy = p.kx = p.ky = 0
+        for i, q in enumerate(self.players):
+            if q is None:
+                continue
+            if i > 0:
+                q.x, q.y = p.x + 8 + i * 4, p.y
+                q.vx = q.vy = q.kx = q.ky = 0
+            if q.hp <= 0:
+                q.hp, q.shield, q.energy = q.max_hp, q.max_shield, q.max_energy
+                q.form = 0
+                q.roll = q.dash = 0
+                q.inv = 60
         self.bullets = []
         self.fx = []
         self.dialog = None
@@ -2297,9 +2351,48 @@ class Game:
         self.banner_txt = s
 
     def snap_camera(self):
-        p = self.player
+        p = self.local_player()
         self.camx = clamp(p.x - LW / 2, 0, RPW - LW)
         self.camy = clamp(p.y - LH / 2, 0, RPH - LH)
+
+    # ---- party
+    def alive_players(self):
+        return [p for p in self.players if p is not None and p.hp > 0]
+
+    def nearest_player(self, x, y):
+        alive = self.alive_players()
+        if not alive:
+            return self.players[0]
+        return min(alive, key=lambda p: (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y))
+
+    def local_player(self):
+        if self.mode == "client":
+            for p in self.players:
+                if p is not None and p.pid == self.my_pid:
+                    return p
+        return self.players[0]
+
+    def add_player(self, name, pid):
+        while len(self.players) <= pid:
+            self.players.append(None)
+        p = Player(str(name)[:16] or ("P%d" % pid))
+        p.pid = pid
+        q = self.local_player()
+        p.x, p.y = q.x + 14, q.y
+        self.players[pid] = p
+        self.burst(p.x, p.y, (120, 255, 180), 16, 2.0, 20, 2, 0)
+        sfx("pickup")
+        return p
+
+    def remove_player(self, pid):
+        for i in range(1, len(self.players)):
+            p = self.players[i]
+            if p is not None and p.pid == pid:
+                self.players[i] = None
+                self.remote_state.pop(pid, None)
+                self.remote_prev.pop(pid, None)
+                return p.name
+        return None
 
     # ---- helpers
     def mult(self):
@@ -2432,9 +2525,9 @@ class Game:
         self.room.decal(x, y, r * 0.5)
         self.shake = max(self.shake, 7)
         sfx("boom")
-        p = self.player
-        if math.hypot(p.x - x, p.y - y) < r + 3:
-            p.hurt(self, dmg, x, y)
+        for q in self.alive_players():
+            if math.hypot(q.x - x, q.y - y) < r + 3:
+                q.hurt(self, dmg, x, y)
 
     def drop_loot(self, x, y, coins=2, small=False, elite=False):
         r = self.room
@@ -2481,13 +2574,13 @@ class Game:
 
     def pick_spawn_pos(self, avoid):
         room = self.room
-        p = self.player
+        ps = [q for q in self.players if q is not None]
         tiles = room.free_tiles()
         random.shuffle(tiles)
         for lim in (95, 60, 0):
             for (x, y) in tiles[:80]:
                 px, py = x * T + 8, y * T + 8
-                if math.hypot(px - p.x, py - p.y) < lim:
+                if any(math.hypot(px - q.x, py - q.y) < lim for q in ps):
                     continue
                 if any(math.hypot(px - ax, py - ay) < 18 for ax, ay in avoid):
                     continue
@@ -2528,7 +2621,9 @@ class Game:
         r.set_doors(True)
         sfx("door")
         self.score += 250 * self.floor
-        self.float_text(self.player.x, self.player.y - 22, "ROOM CLEARED", (255, 240, 130))
+        ap = self.alive_players()
+        p0 = ap[0] if ap else self.player
+        self.float_text(p0.x, p0.y - 22, "ROOM CLEARED", (255, 240, 130))
         if r.kind == "combat":
             self.drop_loot(CX * T + 8, CY * T + 8, coins=random.randint(6, 10), small=False)
 
@@ -2560,47 +2655,59 @@ class Game:
         self.state = "choose"
 
     def give_upgrade(self, name):
-        p = self.player
-        if name == "VITALITY":
-            p.max_hp += 30
-            p.hp = min(p.max_hp, p.hp + 40)
-        elif name == "POWER":
-            p.dmg_mult += 0.2
-        elif name == "MORPH CORE":
-            p.max_energy += 30
-            p.energy = p.max_energy
-        elif name == "EFFICIENCY":
-            p.drain *= 0.75
-            p.regen *= 1.3
-        elif name == "AGILITY":
-            p.speed_mult += 0.12
-        elif name == "ARMOR":
-            p.max_shield += 25
-            p.shield = p.max_shield
-            p.guard *= 0.9
-        elif name == "LEECH":
-            p.leech += 3
-        elif name == "RAPID FIRE":
-            p.fire_mult *= 0.85
-        elif name == "PIERCING":
-            p.pierce += 1
-        elif name == "CRITICAL":
-            p.crit += 0.12
+        for p in (self.alive_players() or [self.player]):
+            if name == "VITALITY":
+                p.max_hp += 30
+                p.hp = min(p.max_hp, p.hp + 40)
+            elif name == "POWER":
+                p.dmg_mult += 0.2
+            elif name == "MORPH CORE":
+                p.max_energy += 30
+                p.energy = p.max_energy
+            elif name == "EFFICIENCY":
+                p.drain *= 0.75
+                p.regen *= 1.3
+            elif name == "AGILITY":
+                p.speed_mult += 0.12
+            elif name == "ARMOR":
+                p.max_shield += 25
+                p.shield = p.max_shield
+                p.guard *= 0.9
+            elif name == "LEECH":
+                p.leech += 3
+            elif name == "RAPID FIRE":
+                p.fire_mult *= 0.85
+            elif name == "PIERCING":
+                p.pierce += 1
+            elif name == "CRITICAL":
+                p.crit += 0.12
 
     def apply_upgrade(self, i):
+        if self.state != "choose":
+            return
         name = self.upgrades[i][0]
-        p = self.player
         self.give_upgrade(name)
+        p = self.local_player()
         self.float_text(p.x, p.y - 22, name + "!", self.upgrades[i][2])
         self.state = "play"
         if self.after_choose == "next":
             self.floor += 1
-            p.hp = min(p.max_hp, p.hp + p.max_hp * 0.3)
-            p.shield = p.max_shield
+            for q in self.players:
+                if q is not None:
+                    q.hp = min(q.max_hp, q.hp + q.max_hp * 0.3)
+                    q.shield = q.max_shield
             self.floor_seed = random.randrange(1 << 30)
             self.gen_floor()
-            self.save_game(auto=True)
+            if self.mode == "solo":
+                self.save_game(auto=True)
         self.after_choose = "none"
+
+    def on_player_death(self, p):
+        if len(self.alive_players()):
+            self.toast_txt = p.name.upper() + " FELL - RETURNS NEXT ROOM"
+            self.toast_t = 200
+            return
+        self.game_over()
 
     def game_over(self):
         self.state = "over"
@@ -2630,8 +2737,11 @@ class Game:
 
     def near_npc(self):
         n = self.room.npc
-        if n and math.hypot(self.player.x - n["x"], self.player.y - n["y"]) < 28:
-            return n
+        if not n:
+            return None
+        for p in self.alive_players():
+            if math.hypot(p.x - n["x"], p.y - n["y"]) < 28:
+                return n
         return None
 
     def interact(self):
@@ -2650,13 +2760,15 @@ class Game:
             self.state = "shop"
 
     def make_shop(self):
-        p = self.player
+        owned = set()
+        for q in (self.alive_players() or [self.player]):
+            owned.update(q.weapons)
         sc = 1 + 0.12 * (self.floor - 1)
         items = [
             dict(kind="hp", name="MEDKIT", desc="Heal 50% of your max HP", price=int(25 * sc), sold=False, data=None),
             dict(kind="en", name="ENERGY CELL", desc="Refill your morph energy", price=int(20 * sc), sold=False, data=None),
         ]
-        unowned = [w for w in range(len(WEAPONS)) if w not in p.weapons]
+        unowned = [w for w in range(len(WEAPONS)) if w not in owned]
         if unowned:
             w = random.choice(unowned)
             items.append(dict(kind="weapon", name=WEAPONS[w]["name"], desc=WEAPONS[w]["desc"],
@@ -2672,7 +2784,7 @@ class Game:
         if i >= len(shop):
             return
         it = shop[i]
-        p = self.player
+        ps = self.alive_players() or [self.player]
         if it["sold"]:
             self.shop_msg = "That one is sold out."
             return
@@ -2680,24 +2792,25 @@ class Game:
             self.shop_msg = "Not enough coins, friend."
             sfx("block")
             return
-        if it["kind"] == "weapon" and it["data"] in p.weapons:
-            self.shop_msg = "You already own that."
-            return
         self.coins -= it["price"]
         it["sold"] = True
         k = it["kind"]
         if k == "hp":
-            p.hp = min(p.max_hp, p.hp + p.max_hp * 0.5)
+            for q in ps:
+                q.hp = min(q.max_hp, q.hp + q.max_hp * 0.5)
         elif k == "en":
-            p.energy = p.max_energy
+            for q in ps:
+                q.energy = q.max_energy
         elif k == "weapon":
-            p.add_weapon(self, it["data"])
+            for q in ps:
+                q.add_weapon(self, it["data"])
         elif k == "shield":
-            p.max_shield += 20
-            p.shield = p.max_shield
+            for q in ps:
+                q.max_shield += 20
+                q.shield = q.max_shield
         elif k == "upgrade":
             self.give_upgrade(it["data"][0])
-            self.float_text(p.x, p.y - 22, it["data"][0] + "!", it["data"][2])
+            self.float_text(ps[0].x, ps[0].y - 22, it["data"][0] + "!", it["data"][2])
         self.shop_msg = "Pleasure doing business!"
         sfx("buy")
 
@@ -2731,7 +2844,7 @@ class Game:
             return False
 
     def save_on_exit(self):
-        if self.state in ("play", "pause", "shop"):
+        if self.state in ("play", "pause", "shop") and self.mode == "solo":
             self.save_game(quiet=True)
 
     def read_save_info(self):
@@ -2784,8 +2897,36 @@ class Game:
 
     # ---- events
     def start_game(self):
+        party = [(q.name, q.pid) for q in self.players if q is not None]
         self.reset()
+        for nm, pid in party[1:]:
+            self.add_player(nm, pid)
         self.state = "play"
+
+    def key_action(self, p, k, ks):
+        if k in (pygame.K_k, pygame.K_x):
+            p.special(self)
+        elif k in (pygame.K_SPACE, pygame.K_LSHIFT, pygame.K_RSHIFT):
+            p.start_roll(self, ks)
+        elif k in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5):
+            p.transform(self, k - pygame.K_1 + 1)
+        elif k == pygame.K_q:
+            p.revert(self)
+        elif k == pygame.K_e:
+            p.transform(self, p.form % 5 + 1)
+        elif k in (pygame.K_TAB, pygame.K_b):
+            p.next_weapon(self)
+        elif k == pygame.K_f:
+            self.interact()
+
+    def remote_keydown(self, i, k, ks):
+        p = self.players[i]
+        if self.state == "choose" and k in (pygame.K_1, pygame.K_2, pygame.K_3):
+            self.apply_upgrade(k - pygame.K_1)
+        elif self.state == "shop" and k in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
+            self.buy(k - pygame.K_1)
+        elif self.state == "play":
+            self.key_action(p, k, ks)
 
     def event(self, ev):
         if ev.type == pygame.KEYDOWN:
@@ -2794,53 +2935,384 @@ class Game:
                 if k in (pygame.K_RETURN, pygame.K_SPACE):
                     self.start_game()
                 elif k == pygame.K_c:
-                    self.load_game()
+                    if self.mode == "solo":
+                        self.load_game()
+                    else:
+                        self.menu_msg = "NO SOLO SAVE IN CO-OP"
+                elif k == pygame.K_h:
+                    self.start_host()
+                elif k == pygame.K_j:
+                    self.start_join()
                 elif k == pygame.K_ESCAPE:
                     pygame.quit()
                     sys.exit()
             elif self.state == "play":
+                if self.mode == "client":
+                    if k == pygame.K_ESCAPE:
+                        self.leave_client()
+                    return
                 p = self.player
                 if k in (pygame.K_ESCAPE, pygame.K_p):
                     self.state = "pause"
-                elif k in (pygame.K_k, pygame.K_x):
-                    p.special(self)
-                elif k in (pygame.K_SPACE, pygame.K_LSHIFT, pygame.K_RSHIFT):
-                    p.start_roll(self, pygame.key.get_pressed())
-                elif k in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5):
-                    p.transform(self, k - pygame.K_1 + 1)
-                elif k == pygame.K_q:
-                    p.revert(self)
-                elif k == pygame.K_e:
-                    p.transform(self, p.form % 5 + 1)
-                elif k in (pygame.K_TAB, pygame.K_b):
-                    p.next_weapon(self)
-                elif k == pygame.K_f:
-                    self.interact()
                 elif k == pygame.K_F5:
-                    self.save_game()
+                    if self.mode == "solo":
+                        self.save_game()
+                else:
+                    self.key_action(p, k, pygame.key.get_pressed())
             elif self.state == "pause":
+                if self.mode == "client":
+                    return
                 if k in (pygame.K_ESCAPE, pygame.K_p):
                     self.state = "play"
                 elif k in (pygame.K_s, pygame.K_F5):
-                    self.save_game()
+                    if self.mode == "solo":
+                        self.save_game()
                 elif k == pygame.K_m:
-                    self.save_game()
+                    if self.mode == "solo":
+                        self.save_game()
                     self.state = "menu"
             elif self.state == "shop":
+                if self.mode == "client":
+                    return
                 if k in (pygame.K_ESCAPE, pygame.K_f):
                     self.state = "play"
                 elif k in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
                     self.buy(k - pygame.K_1)
             elif self.state == "choose":
+                if self.mode == "client":
+                    return
                 if k in (pygame.K_1, pygame.K_2, pygame.K_3):
                     self.apply_upgrade(k - pygame.K_1)
             elif self.state == "over":
+                if self.mode == "client":
+                    if k == pygame.K_ESCAPE:
+                        self.leave_client()
+                    return
                 if k in (pygame.K_RETURN, pygame.K_SPACE):
                     self.start_game()
                 elif k == pygame.K_c:
-                    self.load_game()
+                    if self.mode == "solo":
+                        self.load_game()
                 elif k == pygame.K_ESCAPE:
                     self.state = "menu"
+            elif self.state == "join":
+                if k == pygame.K_ESCAPE:
+                    self.state = "menu"
+                elif k == pygame.K_TAB:
+                    self.jf = (self.jf + 1) % 2
+                elif k == pygame.K_BACKSPACE:
+                    self._join_set(self._join_cur()[:-1])
+                elif k == pygame.K_RETURN:
+                    self.join_connect()
+                elif ev.unicode and ev.unicode.isprintable():
+                    self._join_set(self._join_cur() + ev.unicode, 48)
+        elif ev.type == pygame.USEREVENT + 7:
+            j = getattr(ev, "j", None)
+            if j == "ok":
+                self.state = "client"
+                self.world_ready = False
+                self.toast_txt = "CONNECTED"
+                self.toast_t = 120
+            elif j == "hostok":
+                self.host_pending = False
+                self.host = ev.h
+                self.coop = True
+                self.mode = "host"
+                self.host_room_code = ev.room
+                self.start_game()
+                self.toast_txt = "ROOM CREATED - SHARE CODE %s" % ev.room.upper()
+                self.toast_t = 400
+            else:
+                self.host_pending = False
+                self.state = getattr(ev, "back", "join")
+                self.jmsg = getattr(ev, "m", None) or "CONNECTION FAILED"
+                if self.state == "menu":
+                    self.menu_msg = self.jmsg
+
+    # ---- online multiplayer (PHP hub relay)
+    def start_host(self):
+        if self.mode == "host":
+            self.start_game()
+            return
+        self.host_room_code = "".join(random.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(6))
+        self.host_pending = True
+        self.jmsg = ""
+        self.state = "joining"
+        threading.Thread(target=self._do_host, args=(self.host_room_code,), daemon=True).start()
+
+    def _do_host(self, room):
+        h = netplay.Host("Shayan")
+        try:
+            h.start(room, timeout=25.0)
+        except Exception as exc:
+            pygame.event.post(pygame.event.Event(
+                pygame.USEREVENT + 7, j="fail", back="menu",
+                m=("ONLINE HOST FAILED: %s" % str(exc))[:150]))
+            return
+        pygame.event.post(pygame.event.Event(pygame.USEREVENT + 7, j="hostok", h=h, room=room))
+
+    def start_join(self):
+        self.mode = "solo"
+        self.state = "join"
+        self.jf = 0
+        self.jaddr = ""
+        self.jroom = ""
+        self.jname = "P%d" % random.randint(2, 99)
+        self.jmsg = ""
+        self.host_pending = False
+        self.net_last_keys = None
+
+    def _join_cur(self):
+        return (self.jaddr, self.jname)[self.jf]
+
+    def _join_set(self, val, maxlen=48):
+        val = val[:maxlen]
+        if self.jf == 0:
+            self.jaddr = val
+        else:
+            self.jname = val
+
+    def join_connect(self):
+        room = self.jaddr.strip().lower()
+        name = self.jname.strip() or "Player"
+        if not room:
+            self.jmsg = "ENTER THE ROOM CODE"
+            return
+        self.jmsg = ""
+        self.state = "joining"
+        threading.Thread(target=self._do_join, args=(room, name), daemon=True).start()
+
+    def _do_join(self, room, name):
+        c = netplay.Client()
+        try:
+            c.connect(room, name, timeout=30.0)
+        except Exception as exc:
+            pygame.event.post(pygame.event.Event(
+                pygame.USEREVENT + 7, j="fail", back="join",
+                m=("JOIN FAILED: %s" % str(exc))[:150]))
+            return
+        self.client = c
+        self.jname = name
+        self.mode = "client"
+        self.my_pid = c.pid
+        self.seq = 0
+        pygame.event.post(pygame.event.Event(pygame.USEREVENT + 7, j="ok"))
+
+    def leave_client(self):
+        if self.client:
+            self.client.close()
+        self.client = None
+        self.mode = "solo"
+        self.world_ready = False
+        self.players = [Player()]
+        self.player = self.players[0]
+        self.remote_state = {}
+        self.remote_prev = {}
+        self.state = "menu"
+        self.menu_msg = "LEFT THE SESSION"
+
+    def host_event(self, pid, msg):
+        t = msg.get("t")
+        if t == "joined":
+            p = self.add_player(msg.get("name", "P%d" % pid), pid)
+            self.toast_txt = p.name.upper() + " JOINED"
+            self.toast_t = 150
+            self.host.broadcast(self.net_setup(), only=pid)
+            self.host.broadcast(self.net_state(), only=pid)
+        elif t == "left":
+            self.remove_player(pid)
+            self.toast_txt = "A PLAYER LEFT"
+            self.toast_t = 150
+        elif t == "input":
+            ks = KState(msg.get("keys", []))
+            prev = self.remote_prev.get(pid)
+            base = prev.k if prev is not None else set()
+            for k in sorted(ks.k - base):
+                if pid < len(self.players) and self.players[pid] is not None:
+                    self.remote_keydown(pid, k, ks)
+            self.remote_prev[pid] = ks
+            self.remote_state[pid] = ks
+
+    def net_tick(self, keys):
+        if self.mode == "host" and self.host:
+            for pid, msg in self.host.poll():
+                self.host_event(pid, msg)
+            key = (self.floor, self.room.gx, self.room.gy)
+            if key != self.net_key:
+                self.host.broadcast(self.net_setup())
+                self.net_key = key
+            if self.t % 15 == 0:
+                self.host.broadcast(self.net_state())
+        elif self.mode == "client" and self.client:
+            for msg in self.client.poll():
+                self.client_msg(msg)
+            if not self.client.connected:
+                self.leave_client()
+                return
+            if self.client.connected:
+                self.seq += 1
+                keys_list = [k for k in NET_KEYS if keys[k]]
+                if keys_list != self.net_last_keys or self.seq % 20 == 0:
+                    self.net_last_keys = keys_list
+                    self.client.send(dict(t="input", keys=keys_list, seq=self.seq))
+
+    def net_enemy(self, e):
+        return dict(k=e.kind, x=round(e.x, 1), y=round(e.y, 1), hp=round(e.hp, 1), m=e.max_hp,
+                    s=e.state, s2=e.st, f=round(e.face, 2), l=round(e.lock, 2), fl=e.flash,
+                    fr=e.frozen, b=e.burn, sp=e.spawn_t, bx=e.block_fx, sh=e.shots,
+                    v=e.variant, el=1 if e.elite else 0, mn=1 if e.mini else 0,
+                    tt=e.t, nm=e.name, ph=e.phase, sv=e.strafe, dz=1 if e.dead else 0)
+
+    def client_enemy(self, d):
+        e = Enemy(d["k"], d["x"], d["y"], self.floor, bool(d["el"]), bool(d["mn"]), d["v"])
+        e.hp, e.max_hp, e.state, e.st = d["hp"], d["m"], d["s"], d["s2"]
+        e.face, e.lock, e.flash, e.frozen, e.burn = d["f"], d["l"], d["fl"], d["fr"], d["b"]
+        e.block_fx, e.shots, e.t, e.phase, e.strafe, e.dead = d["bx"], d["sh"], d["tt"], d["ph"], d["sv"], bool(d["dz"])
+        e.spawn_t = d["sp"]
+        e.name = d["nm"]
+        if e.kind == "boss" and e.name is None:
+            e.name = "OVERLORD"
+        return e
+
+    def net_player(self, q):
+        return dict(pid=q.pid, nm=q.name, x=round(q.x, 1), y=round(q.y, 1), hp=round(q.hp, 1),
+                    mhp=q.max_hp, sh=round(q.shield, 1), msh=q.max_shield, en=round(q.energy, 1),
+                    men=q.max_energy, form=q.form, wp=q.weapon, wps=list(q.weapons),
+                    aim=round(q.aim, 2), mv=1 if q.moving else 0, an=q.anim % 120,
+                    roll=q.roll, dash=q.dash, inv=q.inv, fl=q.flash, spc=q.sp_cd,
+                    rcd=q.roll_cd, rcm=q.roll_cd_max,
+                    trail=[(round(a, 1), round(b, 1)) for a, b in q.trail])
+
+    def net_bullet(self, b):
+        return dict(x=round(b["x"], 1), y=round(b["y"], 1), vx=round(b["vx"], 2), vy=round(b["vy"], 2),
+                    a=round(b["ang"], 2), d=b["dmg"], o=b["owner"], c=b["col"], r=b["r"],
+                    lf=b["life"], pc=b["pierce"], k=b["kind"], cr=1 if b.get("crit") else 0,
+                    bn=1 if b.get("burn") else 0, fz=b.get("freeze", 0))
+
+    def net_setup(self):
+        r = self.room
+        return dict(t="setup", floor=self.floor, seed=self.floor_seed, room=[r.gx, r.gy],
+                    rs=r.state, wave=r.wave, wt=r.waves_total,
+                    vis=[[a, b] for a, b in (kk for kk, rm in self.rooms.items() if rm.visited)],
+                    crate=[[a, b, c] for (a, b), c in r.crate_hp.items()],
+                    chest=r.chest, fountain=r.fountain, portal=r.portal,
+                    npc=dict(r.npc) if r.npc else None,
+                    shop=r.shop,
+                    spawnq=[list(s) for s in r.spawnq],
+                    enemies=[self.net_enemy(e) for e in r.enemies],
+                    hi=self.hi)
+
+    def net_state(self):
+        r = self.room
+        return dict(t="state", st=self.state, rm=[r.gx, r.gy], rt=r.state, wave=r.wave,
+                    en=[self.net_enemy(e) for e in r.enemies],
+                    sp=[list(s) for s in r.spawnq],
+                    pk=[dict(x=round(k["x"], 1), y=round(k["y"], 1), vx=round(k["vx"], 2),
+                             vy=round(k["vy"], 2), kn=k["kind"], lf=k["life"]) for k in r.pickups],
+                    pl=[self.net_player(q) for q in self.players if q is not None],
+                    bl=[self.net_bullet(b) for b in self.bullets],
+                    parts=[[p[0], p[1], p[2], p[3], p[4], p[5], tuple(p[6]), p[7], p[8]] for p in self.parts[-60:]],
+                    fx=[dict(f) for f in self.fx[-24:]],
+                    texts=[[a[0], a[1], a[2], a[3], tuple(a[4])] for a in self.texts[-30:]],
+                    score=int(self.score), coins=self.coins, kills=self.kills,
+                    combo=self.combo, ct=self.combo_t, best=self.best_combo,
+                    banner=self.banner, bt=self.banner_txt,
+                    toast=self.toast_txt, toast_t=self.toast_t,
+                    dialog=self.dialog,
+                    camx=round(self.camx, 1), camy=round(self.camy, 1),
+                    shake=self.shake, fl=self.flash, fd=self.fade,
+                    up=self.upgrades, ac=self.after_choose, hi=self.hi, tt=self.t)
+
+    def client_msg(self, msg):
+        t = msg.get("t")
+        if t == "welcome":
+            self.my_pid = msg.get("id", 0)
+        elif t == "setup":
+            self.client_setup(msg)
+        elif t == "state":
+            self.client_state(msg)
+        elif t == "bye":
+            self.world_ready = False
+
+    def client_setup(self, d):
+        self.floor, self.floor_seed = d["floor"], d["seed"]
+        self.hi = d["hi"]
+        self.gen_floor()
+        seen = set(tuple(v) for v in d["vis"])
+        for kk, rm in self.rooms.items():
+            rm.visited = kk in seen
+        r = self.rooms[d["room"][0], d["room"][1]]
+        self.room = r
+        if r.bg is None:
+            r.bake(self.theme)
+        r.state, r.wave, r.waves_total = d["rs"], d["wave"], d["wt"]
+        r.set_doors(d["rs"] in ("fight", "done"))
+        r.crate_hp = {(a, b): c for a, b, c in d["crate"]}
+        r.chest, r.fountain, r.portal = d["chest"], d["fountain"], d["portal"]
+        r.npc = d["npc"]
+        r.shop = d["shop"]
+        r.spawnq = [list(s) for s in d["spawnq"]]
+        r.enemies = [self.client_enemy(e) for e in d["enemies"]]
+        self.world_ready = True
+        self.state = "play"
+
+    def _client_player(self, pid, nm):
+        while len(self.players) <= pid:
+            self.players.append(None)
+        q = self.players[pid]
+        if q is None or getattr(q, "pid", -1) != pid:
+            q = Player(nm)
+            q.pid = pid
+            self.players[pid] = q
+        else:
+            q.name = nm
+        return q
+
+    def client_state(self, d):
+        if not self.world_ready:
+            return
+        pids = set()
+        for a in d["pl"]:
+            pids.add(a["pid"])
+            q = self._client_player(a["pid"], a["nm"])
+            q.x, q.y, q.hp, q.max_hp = a["x"], a["y"], a["hp"], a["mhp"]
+            q.shield, q.max_shield, q.energy, q.max_energy = a["sh"], a["msh"], a["en"], a["men"]
+            q.form, q.weapon, q.weapons = a["form"], a["wp"], a["wps"]
+            q.aim, q.moving, q.anim = a["aim"], bool(a["mv"]), a["an"]
+            q.roll, q.dash, q.inv, q.flash = a["roll"], a["dash"], a["inv"], a["fl"]
+            q.sp_cd, q.roll_cd, q.roll_cd_max = a["spc"], a["rcd"], a["rcm"]
+            q.trail = [tuple(t) for t in a["trail"]]
+        for i in range(1, len(self.players)):
+            p = self.players[i]
+            if p is not None and p.pid not in pids:
+                self.players[i] = None
+        self.t = d["tt"]
+        self.state = d["st"]
+        r = self.rooms[d["rm"][0], d["rm"][1]]
+        if r is not self.room:
+            self.room = r
+            if r.bg is None:
+                r.bake(self.theme)
+        r.state, r.wave, r.waves_total = d["rt"], d["wave"], d.get("wt", r.waves_total)
+        r.set_doors(d["rt"] in ("fight", "done"))
+        r.spawnq = [list(s) for s in d["sp"]]
+        r.enemies = [self.client_enemy(e) for e in d["en"]]
+        r.pickups = [dict(x=a["x"], y=a["y"], vx=a["vx"], vy=a["vy"], kind=a["kn"], life=a["lf"]) for a in d["pk"]]
+        self.bullets = [dict(x=a["x"], y=a["y"], vx=a["vx"], vy=a["vy"], ang=a["a"], dmg=a["d"],
+                             owner=a["o"], col=tuple(a["c"]), r=a["r"], life=a["lf"], pierce=a["pc"],
+                             kind=a["k"], crit=bool(a["cr"]), burn=bool(a["bn"]), freeze=a["fz"], hit=set())
+                       for a in d["bl"]]
+        self.parts = [p for p in d["parts"]]
+        self.fx = [dict(f) for f in d["fx"]]
+        self.texts = [[a[0], a[1], a[2], a[3], tuple(a[4])] for a in d["texts"]]
+        self.score, self.coins, self.kills = d["score"], d["coins"], d["kills"]
+        self.combo, self.combo_t, self.best_combo = d["combo"], d["ct"], d["best"]
+        self.banner, self.banner_txt = d["banner"], d["bt"]
+        self.toast_txt, self.toast_t = d["toast"], d["toast_t"]
+        self.dialog = d["dialog"]
+        self.camx, self.camy = d["camx"], d["camy"]
+        self.shake, self.flash, self.fade = d["shake"], d["fl"], d["fd"]
+        self.upgrades, self.after_choose, self.hi = d["up"], d["ac"], d["hi"]
 
     # ---- update
     def update(self, keys):
@@ -2879,11 +3351,6 @@ class Game:
         for f_ in self.fx:
             f_["life"] -= 1
         self.fx = [f_ for f_ in self.fx if f_["life"] > 0]
-        if self.state != "play":
-            return
-        if self.hitstop > 0:
-            self.hitstop -= 1
-            return
         p = self.player
         r = self.room
         if self.banner > 0:
@@ -2896,8 +3363,24 @@ class Game:
             self.combo_t -= 1
             if self.combo_t == 0:
                 self.combo = 0
-        p.update(self, keys)
-        if self.state != "play" or self.room is not r:
+        if self.mode == "client":
+            return
+        if self.state != "play":
+            return
+        if self.hitstop > 0:
+            self.hitstop -= 1
+            return
+        if p.hp > 0:
+            p.update(self, keys)
+        for i in range(1, len(self.players)):
+            q = self.players[i]
+            if q is None or q.hp <= 0:
+                continue
+            ks = self.remote_state.get(q.pid)
+            if ks is None:
+                continue
+            q.update(self, ks)
+        if self.room is not r:
             return
         # spawn queue / waves
         for sp in r.spawnq:
@@ -2924,40 +3407,45 @@ class Game:
             return
         self.update_pickups()
         # chest / fountain / portal
-        if r.chest and not r.chest[2] and math.hypot(p.x - r.chest[0], p.y - r.chest[1]) < 14:
-            r.chest[2] = True
-            self.burst(r.chest[0], r.chest[1], (255, 220, 90), 24, 2.4, 34, 2)
-            sfx("pickup")
-            locked = [w for w in range(len(WEAPONS)) if w not in p.weapons]
-            if locked:
-                p.add_weapon(self, random.choice(locked))
-                self.toast_txt = "NEW WEAPON: " + WEAPONS[p.weapon]["name"] + "  (TAB to switch)"
-                self.toast_t = 180
-            self.upgrades = random.sample(UPGRADES, 3)
-            self.after_choose = "none"
-            self.state = "choose"
-            return
-        if r.fountain and not r.fountain[2] and math.hypot(p.x - r.fountain[0], p.y - r.fountain[1]) < 16:
-            r.fountain[2] = True
-            p.hp = min(p.max_hp, p.hp + p.max_hp * 0.6)
-            p.energy = p.max_energy
-            p.shield = p.max_shield
-            self.burst(r.fountain[0], r.fountain[1], (120, 220, 255), 30, 2.4, 40, 2)
-            self.float_text(p.x, p.y - 20, "RESTORED!", (120, 230, 255))
-            sfx("pickup")
-        if r.portal and math.hypot(p.x - r.portal[0], p.y - r.portal[1]) < 12:
+        if r.chest and not r.chest[2]:
+            q = self.nearest_player(r.chest[0], r.chest[1])
+            if math.hypot(q.x - r.chest[0], q.y - r.chest[1]) < 14:
+                r.chest[2] = True
+                self.burst(r.chest[0], r.chest[1], (255, 220, 90), 24, 2.4, 34, 2)
+                sfx("pickup")
+                locked = [w for w in range(len(WEAPONS)) if w not in q.weapons]
+                if locked:
+                    q.add_weapon(self, random.choice(locked))
+                    self.toast_txt = "NEW WEAPON: " + WEAPONS[q.weapon]["name"] + "  (TAB to switch)"
+                    self.toast_t = 180
+                self.upgrades = random.sample(UPGRADES, 3)
+                self.after_choose = "none"
+                self.state = "choose"
+                return
+        if r.fountain and not r.fountain[2]:
+            for q in self.alive_players():
+                if math.hypot(q.x - r.fountain[0], q.y - r.fountain[1]) < 16:
+                    q.hp = min(q.max_hp, q.hp + q.max_hp * 0.6)
+                    q.energy = q.max_energy
+                    q.shield = q.max_shield
+                    self.burst(r.fountain[0], r.fountain[1], (120, 220, 255), 30, 2.4, 40, 2)
+                    self.float_text(q.x, q.y - 20, "RESTORED!", (120, 230, 255))
+                    sfx("pickup")
+                    r.fountain[2] = True
+                    break
+        if r.portal and any(math.hypot(q.x - r.portal[0], q.y - r.portal[1]) < 12 for q in self.alive_players()):
             r.portal = None
             sfx("morph")
             self.floor_complete()
             return
-        tx = clamp(p.x - LW / 2 + math.cos(p.aim) * 14, 0, RPW - LW)
-        ty = clamp(p.y - LH / 2 + math.sin(p.aim) * 10, 0, RPH - LH)
+        lp = self.local_player()
+        tx = clamp(lp.x - LW / 2 + math.cos(lp.aim) * 14, 0, RPW - LW)
+        ty = clamp(lp.y - LH / 2 + math.sin(lp.aim) * 10, 0, RPH - LH)
         self.camx += (tx - self.camx) * 0.1
         self.camy += (ty - self.camy) * 0.1
 
     def update_bullets(self):
         room = self.room
-        p = self.player
         for b in self.bullets:
             b["x"] += b["vx"]
             b["y"] += b["vy"]
@@ -3005,14 +3493,18 @@ class Game:
                             b["life"] = 0
                             break
             else:
-                if p.inv == 0 and p.roll <= 0 and p.dash <= 0 and math.hypot(p.x - b["x"], p.y - b["y"]) < b["r"] + 3.5:
-                    p.hurt(self, b["dmg"], b["x"] - b["vx"], b["y"] - b["vy"])
-                    b["life"] = 0
+                for q in self.players:
+                    if q is None or q.hp <= 0:
+                        continue
+                    if q.inv == 0 and q.roll <= 0 and q.dash <= 0 and math.hypot(q.x - b["x"], q.y - b["y"]) < b["r"] + 3.5:
+                        q.hurt(self, b["dmg"], b["x"] - b["vx"], b["y"] - b["vy"])
+                        b["life"] = 0
+                        break
         self.bullets = [b for b in self.bullets if b["life"] > 0]
 
     def update_pickups(self):
         r = self.room
-        p = self.player
+        alive = self.alive_players()
         for pk in r.pickups:
             pk["life"] -= 1
             pk["x"] += pk["vx"]
@@ -3023,32 +3515,33 @@ class Game:
                 pk["x"] -= pk["vx"] * 2
                 pk["y"] -= pk["vy"] * 2
                 pk["vx"] = pk["vy"] = 0
-            d = math.hypot(p.x - pk["x"], p.y - pk["y"])
-            mag = 46 if pk["kind"] == "coin" else 22
-            if d < mag:
-                a = math.atan2(p.y - pk["y"], p.x - pk["x"])
-                pk["x"] += math.cos(a) * 2.2
-                pk["y"] += math.sin(a) * 2.2
-            if d < 7:
-                pk["life"] = 0
-                if pk["kind"] == "coin":
-                    self.coins += 1
-                    self.score += int(10 * self.mult())
-                    sfx("pickup")
-                elif pk["kind"] == "hp":
-                    p.hp = min(p.max_hp, p.hp + 20)
-                    self.float_text(p.x, p.y - 14, "+HP", (100, 255, 130))
-                    sfx("pickup")
-                else:
-                    p.energy = min(p.max_energy, p.energy + 35)
-                    self.float_text(p.x, p.y - 14, "+ENERGY", (110, 210, 255))
-                    sfx("pickup")
+            if alive:
+                p = min(alive, key=lambda q: (q.x - pk["x"]) ** 2 + (q.y - pk["y"]) ** 2)
+                d = math.hypot(p.x - pk["x"], p.y - pk["y"])
+                mag = 46 if pk["kind"] == "coin" else 22
+                if d < mag:
+                    a = math.atan2(p.y - pk["y"], p.x - pk["x"])
+                    pk["x"] += math.cos(a) * 2.2
+                    pk["y"] += math.sin(a) * 2.2
+                if d < 7:
+                    pk["life"] = 0
+                    if pk["kind"] == "coin":
+                        self.coins += 1
+                        self.score += int(10 * self.mult())
+                        sfx("pickup")
+                    elif pk["kind"] == "hp":
+                        p.hp = min(p.max_hp, p.hp + 20)
+                        self.float_text(p.x, p.y - 14, "+HP", (100, 255, 130))
+                        sfx("pickup")
+                    else:
+                        p.energy = min(p.max_energy, p.energy + 35)
+                        self.float_text(p.x, p.y - 14, "+ENERGY", (110, 210, 255))
+                        sfx("pickup")
         r.pickups = [pk for pk in r.pickups if pk["life"] > 0]
 
     # ---- drawing: world
     def draw_world(self, c):
         r = self.room
-        p = self.player
         cx, cy = int(self.camx), int(self.camy)
         c.fill(OUT)
         c.blit(r.bg, (-cx, -cy))
@@ -3131,7 +3624,9 @@ class Game:
             dr.append((r.npc["y"] + 8, 8, r.npc, None))
         for e in r.enemies:
             dr.append((e.y + e.rad, 6, e, None))
-        dr.append((p.y + 6, 7, p, None))
+        for q in self.players:
+            if q is not None and q.hp > 0:
+                dr.append((q.y + 6, 7, q, None))
         dr.sort(key=lambda d: d[0])
         for (key, kind, a, b) in dr:
             if kind == 0:
@@ -3152,6 +3647,8 @@ class Game:
                 a.draw(c, a.x - cx, a.y - cy, self)
             else:
                 a.draw(c, a.x - cx, a.y - cy)
+                if len([q for q in self.players if q is not None]) > 1:
+                    ptext(c, a.name, a.x - cx, a.y - cy - 14, PARTY_COLORS.get(a.pid, (255, 255, 255)), 11)
         # bullets
         for b in self.bullets:
             X, Y = int(b["x"] - cx), int(b["y"] - cy)
@@ -3218,7 +3715,7 @@ class Game:
         rect_o(c, shade(body, 0.6), X - 3, Y + 2, 2, 4)
         rect_o(c, shade(body, 0.6), X + 1, Y + 2, 2, 4)
         if not guide:
-            rect_o(c, (110, 70, 40), X - 8 if self.player.x > n["x"] else X + 4, Y - 7 + bob, 4, 8)
+            rect_o(c, (110, 70, 40), X - 8 if self.local_player().x > n["x"] else X + 4, Y - 7 + bob, 4, 8)
         rect_o(c, body, X - 4, Y - 6 + bob, 8, 9)
         pygame.draw.rect(c, trim, (X - 4, Y - 1 + bob, 8, 1))
         circ_o(c, (240, 200, 165), X, Y - 10 + bob, 4)
@@ -3229,7 +3726,7 @@ class Game:
             pygame.draw.rect(c, hair, (X - 4, Y - 7 + bob, 8, 2))
             rect_o(c, (110, 60, 40), X - 5, Y - 16 + bob, 10, 4)
             pygame.draw.rect(c, trim, (X - 5, Y - 13 + bob, 10, 1))
-        ex = 1 if self.player.x > n["x"] else -1
+        ex = 1 if self.local_player().x > n["x"] else -1
         pygame.draw.rect(c, WHITE, (X - 2 + ex, Y - 11 + bob, 2, 2))
         pygame.draw.rect(c, WHITE, (X + 1 + ex, Y - 11 + bob, 2, 2))
         ptext(c, n["name"], X, Y - 24, trim, 11)
@@ -3331,7 +3828,7 @@ class Game:
         pygame.draw.rect(s, (90, 86, 130), (x, y, w, h), 1, border_radius=5)
 
     def draw_ui(self, s):
-        p = self.player
+        p = self.local_player()
         f = FORMS[p.form]
         self.bar(s, 16, 14, 300, 24, p.hp / p.max_hp, (225, 60, 80))
         text(s, "HP %d / %d" % (p.hp, p.max_hp), 22, 26, 17)
@@ -3366,6 +3863,26 @@ class Game:
         text(s, "SCORE %d" % self.score, 40, SW - 18, 14, (255, 240, 150), right=True)
         text(s, "FLOOR %d    COINS %d" % (self.floor, self.coins), 26, SW - 18, 52, (210, 210, 255), right=True)
         text(s, "BEST %d" % self.hi, 20, SW - 18, 82, (160, 160, 200), right=True)
+        if len([q for q in self.players if q is not None]) > 1:
+            yy = 280
+            for q in self.players:
+                if q is None:
+                    continue
+                col = PARTY_COLORS.get(q.pid, (255, 255, 255))
+                if q.hp <= 0:
+                    text(s, q.name.upper() + "  OUT", 22, 16, yy + 8, (110, 110, 140))
+                else:
+                    self.bar(s, 16, yy, 160, 12, q.hp / q.max_hp, (225, 60, 80), (24, 18, 34))
+                    self.bar(s, 16, yy + 14, 160, 6, q.energy / q.max_energy, (255, 190, 60), (24, 18, 34))
+                    text(s, q.name, 22, 184, yy + 2, col)
+                yy += 52
+            text(s, "CO-OP  %d/%d PLAYERS" % (len([q for q in self.players if q is not None]), 1 + netplay.MAX_CLIENTS),
+                 20, 16, yy + 2, (150, 220, 250))
+        if self.mode == "host" and len([q for q in self.players if q is not None]) < 2:
+            text(s, "CO-OP HOST", 30, SW // 2, 190, (150, 255, 180), center=True)
+            text(s, "SHARE THIS ROOM CODE:   %s" % self.host_room_code.upper(), 40, SW // 2, 230, (255, 255, 255), center=True)
+            text(s, "Your friend presses J and enters this code", 24, SW // 2, 268, (190, 190, 220), center=True)
+            text(s, "Both players link up through the game's PHP relay", 24, SW // 2, 300, (190, 190, 220), center=True)
         if self.combo >= 2:
             k = self.combo_t / 170
             text(s, "%d HIT  x%.1f" % (self.combo, self.mult()), 34 + int(5 * k), SW - 18, 106, (255, 150, 60), right=True)
@@ -3428,6 +3945,18 @@ class Game:
         if self.state == "menu":
             self.draw_menu()
             return
+        if self.state in ("join", "joining"):
+            if self.host_pending:
+                screen.fill(OUT)
+                text(screen, "CREATING ONLINE ROOM", 76, SW // 2, 250, (255, 220, 110), center=True)
+                text(screen, "CONNECTING TO THE ONLINE NETWORK...", 34, SW // 2, 340, (200, 200, 230), center=True)
+                text(screen, "Please wait", 28, SW // 2, 400, (150, 220, 250), center=True)
+            else:
+                self.draw_join()
+            return
+        if self.mode == "client" and not self.world_ready:
+            self.draw_wait()
+            return
         self.draw_world(canvas)
         big = pygame.transform.scale(canvas, (SW, SH))
         ox = oy = 0
@@ -3481,10 +4010,14 @@ class Game:
             text(screen, "Coins %d    Best combo %d" % (self.coins, self.best_combo), 34, SW // 2, 396, (210, 210, 240), center=True)
             if self.score >= self.hi and self.score > 0:
                 text(screen, "NEW HIGH SCORE!", 44, SW // 2, 436, (120, 255, 150), center=True)
-            text(screen, "ENTER = new game     ESC = menu", 34, SW // 2, 500, WHITE, center=True)
-            if self.save_info:
-                text(screen, "C = continue from your last save  (Floor %d)" % self.save_info["floor"], 30, SW // 2, 540,
-                     (150, 255, 180), center=True)
+            if self.mode == "client":
+                text(screen, "WAITING FOR THE HOST TO RESTART...", 34, SW // 2, 500, WHITE, center=True)
+                text(screen, "ESC = leave the session", 30, SW // 2, 540, (190, 190, 220), center=True)
+            else:
+                text(screen, "ENTER = new game     ESC = menu", 34, SW // 2, 500, WHITE, center=True)
+                if self.save_info and self.mode == "solo":
+                    text(screen, "C = continue from your last save  (Floor %d)" % self.save_info["floor"], 30, SW // 2, 540,
+                         (150, 255, 180), center=True)
 
     def draw_shop(self, s):
         self.overlay(185)
@@ -3510,6 +4043,37 @@ class Game:
                      (120, 255, 150) if can else (255, 110, 110), center=True)
         text(s, self.shop_msg, 32, SW // 2, 540, (255, 235, 160), center=True)
         text(s, "Press 1-4 to buy     F / Esc to leave", 30, SW // 2, 600, (200, 200, 230), center=True)
+
+    def draw_join(self):
+        screen.fill(OUT)
+        text(screen, "JOIN ONLINE CO-OP", 84, SW // 2, 90, (255, 220, 110), center=True)
+        text(screen, "Enter the room code shared by the host", 30, SW // 2, 150, (200, 200, 230), center=True)
+        fields = ((self.jaddr, "ROOM CODE"), (self.jname, "YOUR NAME"))
+        yy = 250
+        for i, (val, lab) in enumerate(fields):
+            text(screen, lab, 24, SW // 2 - 340, yy - 18, (150, 150, 190))
+            box = pygame.Rect(SW // 2 - 320, yy, 640, 58)
+            pygame.draw.rect(screen, (24, 22, 44), box, border_radius=10)
+            pygame.draw.rect(screen, (120, 230, 170) if i == self.jf else (90, 86, 130), box, 3, border_radius=10)
+            cur = "|" if i == self.jf and self.state == "join" and (self.t // 30) % 2 == 0 else ""
+            shown = val.upper() if i == 0 else val
+            if shown:
+                text(screen, shown + cur, 36, box.centerx, yy + 29, WHITE, center=True)
+            else:
+                ph = "ABC234" if i == 0 else "Player"
+                text(screen, ph + cur, 28, box.centerx, yy + 29, (110, 110, 140), center=True)
+            yy += 110
+        text(screen, "ENTER = connect     TAB = next box     ESC = back", 26, SW // 2, yy + 8, (170, 170, 200), center=True)
+        if self.jmsg:
+            text(screen, self.jmsg, 30, SW // 2, yy + 52, (255, 190, 120), center=True)
+        if self.state == "joining":
+            text(screen, "CONNECTING...", 60, SW // 2, SH - 90, (255, 240, 150), center=True)
+
+    def draw_wait(self):
+        screen.fill(OUT)
+        text(screen, "CONNECTED AS  " + self.jname.upper(), 50, SW // 2, SH // 2 - 70, (150, 255, 180), center=True)
+        text(screen, "WAITING FOR THE HOST'S WORLD...", 34, SW // 2, SH // 2, (220, 220, 240), center=True)
+        text(screen, "ESC = leave the session", 28, SW // 2, SH // 2 + 60, (170, 170, 200), center=True)
 
     def draw_menu(self):
         t = self.t
@@ -3546,14 +4110,16 @@ class Game:
         text(screen, "One wrist device.  Five alien forms.  Endless dungeon.", 38, SW // 2, 190, (170, 230, 255), center=True)
         text(screen, "THE OVERLORDS   " + "   ".join(b["name"] for b in BOSSES), 24, SW // 2, 224, (255, 130, 200), center=True)
         if (t // 30) % 2 == 0:
-            text(screen, "PRESS ENTER TO START", 58, SW // 2, 560, (255, 240, 120), center=True)
+            text(screen, "ENTER = SOLO     H = CREATE ONLINE ROOM     J = JOIN WITH ROOM CODE", 42, SW // 2, 560, (255, 240, 120), center=True)
         text(screen, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   K special   TAB weapon   F talk", 26, SW // 2, 630, (190, 190, 230), center=True)
+        text(screen, "ONLINE CO-OP: share a room code - no IP or router setup", 24, SW // 2, 596, (150, 220, 250), center=True)
+        text(screen, "Both players link up through the game's PHP relay", 24, SW // 2, 620, (130, 170, 220), center=True)
         text(screen, "Best score: %d" % self.hi, 26, SW - 20, 16, (180, 180, 220), right=True)
         if self.save_info:
             text(screen, "C = CONTINUE   (Floor %d  -  Score %d)" % (self.save_info["floor"], self.save_info["score"]),
-                 32, SW // 2, 604, (150, 255, 180), center=True)
+                 32, SW // 2, 664, (150, 255, 180), center=True)
         if self.menu_msg:
-            text(screen, self.menu_msg, 28, SW // 2, 670, (255, 140, 120), center=True)
+            text(screen, self.menu_msg, 28, SW // 2, 700, (255, 140, 120), center=True)
 
 
 def main():
@@ -3564,7 +4130,13 @@ def main():
     while True:
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
-                g.save_on_exit(); pygame.quit(); sys.exit()
+                if g.host:
+                    g.host.stop()
+                if g.client:
+                    g.client.close()
+                g.save_on_exit()
+                pygame.quit()
+                sys.exit()
             if ev.type == pygame.VIDEORESIZE and not fullscreen:
                 win_size = (max(640, ev.w), max(360, ev.h))
                 window = pygame.display.set_mode(win_size, pygame.RESIZABLE)
@@ -3578,6 +4150,7 @@ def main():
                 continue
             g.event(ev)
         g.update(pygame.key.get_pressed())
+        g.net_tick(pygame.key.get_pressed())
         g.draw()
         ww, wh = window.get_size()
         sc = min(ww / SW, wh / SH)

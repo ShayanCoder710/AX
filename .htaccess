@@ -1,0 +1,3 @@
+<FilesMatch "hub_data|morph_strike_hub">
+  Require all denied
+</FilesMatch>
