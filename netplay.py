@@ -202,6 +202,7 @@ class _Hub:
         self._stop = threading.Event()
         self._thread = None
         self.q = queue.Queue()
+        self._out = queue.Queue()
 
     def _join(self, timeout):
         deadline = time.time() + timeout
@@ -229,6 +230,15 @@ class _Hub:
         def loop():
             delay = POLL_EVERY
             while not self._stop.is_set():
+                try:
+                    while True:
+                        p = self._out.get_nowait()
+                        try:
+                            _post(p, timeout=6.0)
+                        except Exception:
+                            pass
+                except queue.Empty:
+                    pass
                 try:
                     r = _post({"action": "poll", "room": self.room, "peer": self.peer,
                                "last_seq": self._last_seq}, timeout=6.0)
@@ -273,17 +283,11 @@ class _Hub:
         if self.peer is None:
             return
         payload = json.dumps(obj, separators=(",", ":"))
-        try:
-            _post({"action": "send", "room": self.room, "peer": self.peer, "to": to, "data": payload}, timeout=6.0)
-        except Exception:
-            pass
+        self._out.put({"action": "send", "room": self.room, "peer": self.peer, "to": to, "data": payload})
 
     def _leave(self):
         if self.peer is not None:
-            try:
-                _post({"action": "leave", "room": self.room, "peer": self.peer}, timeout=3.0)
-            except Exception:
-                pass
+            self._out.put({"action": "leave", "room": self.room, "peer": self.peer})
 
     def _stop_thread(self):
         self._stop.set()
