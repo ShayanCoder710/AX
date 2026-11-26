@@ -4097,12 +4097,12 @@ class Game:
         for i in range(1, 6):
             hx = cx + 0 + 52 + (i - 1) * 54
             hx = 52 + (i - 1) * 54
-            hy = 118 + int(math.sin(t * 0.05 + i) * 2)
+            hy = 104 + int(math.sin(t * 0.05 + i) * 2)
             glow(canvas, hx, hy, 22, FORMS[i]["accent"], 90)
             draw_hero(canvas, hx, hy, i, math.pi / 2 + math.sin(t * 0.03 + i) * 0.5, t, False)
             ptext(canvas, FORMS[i]["name"], hx, hy + 17, FORMS[i]["accent"], 11)
-        draw_hero(canvas, 160, 92, 0, math.sin(t * 0.02) * 0.6 - 0.3, t, False)
-        ptext(canvas, "SHAYAN", 160, 106, FORMS[0]["accent"], 13)
+        draw_hero(canvas, 160, 78, 0, math.sin(t * 0.02) * 0.6 - 0.3, t, False)
+        ptext(canvas, "SHAYAN", 160, 90, FORMS[0]["accent"], 13)
         canvas.blit(self.vig, (0, 0))
         big = pygame.transform.scale(canvas, (SW, SH))
         screen.blit(big, (0, 0))
@@ -4110,16 +4110,16 @@ class Game:
         text(screen, "One wrist device.  Five alien forms.  Endless dungeon.", 38, SW // 2, 190, (170, 230, 255), center=True)
         text(screen, "THE OVERLORDS   " + "   ".join(b["name"] for b in BOSSES), 24, SW // 2, 224, (255, 130, 200), center=True)
         if (t // 30) % 2 == 0:
-            text(screen, "ENTER = SOLO     H = CREATE ONLINE ROOM     J = JOIN WITH ROOM CODE", 42, SW // 2, 560, (255, 240, 120), center=True)
-        text(screen, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   K special   TAB weapon   F talk", 26, SW // 2, 630, (190, 190, 230), center=True)
-        text(screen, "ONLINE CO-OP: share a room code - no IP or router setup", 24, SW // 2, 596, (150, 220, 250), center=True)
-        text(screen, "Both players link up through the game's PHP relay", 24, SW // 2, 620, (130, 170, 220), center=True)
+            text(screen, "ENTER = SOLO     H = CREATE ONLINE ROOM     J = JOIN WITH ROOM CODE", 40, SW // 2, 552, (255, 240, 120), center=True)
+        text(screen, "ONLINE CO-OP: share a room code - no IP or router setup", 22, SW // 2, 584, (150, 220, 250), center=True)
+        text(screen, "Both players link up through the game's PHP relay", 22, SW // 2, 616, (130, 170, 220), center=True)
+        text(screen, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   K special   TAB weapon   F talk", 20, SW // 2, 648, (190, 190, 230), center=True)
         text(screen, "Best score: %d" % self.hi, 26, SW - 20, 16, (180, 180, 220), right=True)
         if self.save_info:
             text(screen, "C = CONTINUE   (Floor %d  -  Score %d)" % (self.save_info["floor"], self.save_info["score"]),
-                 32, SW // 2, 664, (150, 255, 180), center=True)
+                 26, SW // 2, 680, (150, 255, 180), center=True)
         if self.menu_msg:
-            text(screen, self.menu_msg, 28, SW // 2, 700, (255, 140, 120), center=True)
+            text(screen, self.menu_msg, 22, SW // 2, 712, (255, 140, 120), center=True)
 
 
 def main():
