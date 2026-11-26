@@ -137,6 +137,7 @@ _ptc = {}
 
 
 def ptext(c, s, x, y, col=WHITE, size=13):
+    col = tuple(col)
     key = (s, col, size)
     img = _ptc.get(key)
     if img is None:
@@ -157,6 +158,7 @@ _glow = {}
 
 def glow(surf, x, y, r, col, a=200):
     r = max(2, int(r))
+    col = tuple(col)
     key = (r, col, a)
     s = _glow.get(key)
     if s is None:
@@ -3303,7 +3305,7 @@ class Game:
                              kind=a["k"], crit=bool(a["cr"]), burn=bool(a["bn"]), freeze=a["fz"], hit=set())
                        for a in d["bl"]]
         self.parts = [p for p in d["parts"]]
-        self.fx = [dict(f) for f in d["fx"]]
+        self.fx = [dict(f, col=tuple(f["col"])) if "col" in f else dict(f) for f in d["fx"]]
         self.texts = [[a[0], a[1], a[2], a[3], tuple(a[4])] for a in d["texts"]]
         self.score, self.coins, self.kills = d["score"], d["coins"], d["kills"]
         self.combo, self.combo_t, self.best_combo = d["combo"], d["ct"], d["best"]
