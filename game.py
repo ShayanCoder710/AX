@@ -4754,7 +4754,8 @@ def main():
                 int_scale = not int_scale
                 continue
             g.event(ev)
-        ks = KState(g.pressed)
+        kp = pygame.key.get_pressed()
+        ks = KState([k for k in NET_KEYS if kp[k]])
         g.update(ks)
         g.net_tick(ks)
         g.draw()
