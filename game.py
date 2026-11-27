@@ -865,7 +865,7 @@ class Room:
         elif self.kind == "shop":
             self.npc = dict(kind="merchant", name="Rostam", x=CX * T + 8, y=(CY - 2) * T + 8)
         if self.kind == "start":
-            self.npc = dict(kind="guide", name="Sohram", x=(CX + 3) * T + 8, y=(CY - 2) * T + 8)
+            self.npc = dict(kind="guide", name="Sohrab", x=(CX + 3) * T + 8, y=(CY - 2) * T + 8)
 
     def bake(self, th):
         bg = pygame.Surface((RPW, RPH))
@@ -3118,8 +3118,12 @@ class Game:
                     self._join_set(self._join_cur() + ev.unicode, 48)
         elif ev.type == pygame.KEYUP:
             self.pressed.discard(ev.key)
-        elif ev.type == pygame.ACTIVEEVENT and ev.gain == 0:
-            self.pressed.clear()
+        elif ev.type == pygame.ACTIVEEVENT:
+            if ev.gain:
+                kp = pygame.key.get_pressed()
+                self.pressed = set(k for k in NET_KEYS if kp[k])
+            else:
+                self.pressed.clear()
         elif ev.type == pygame.USEREVENT + 7:
             j = getattr(ev, "j", None)
             if j == "ok":
@@ -4755,7 +4759,7 @@ def main():
                 continue
             g.event(ev)
         kp = pygame.key.get_pressed()
-        ks = KState([k for k in NET_KEYS if kp[k]])
+        ks = KState(set(g.pressed) | {k for k in NET_KEYS if kp[k]})
         g.update(ks)
         g.net_tick(ks)
         g.draw()
