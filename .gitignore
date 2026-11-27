@@ -1,4 +1,6 @@
 __pycache__/
+*.pyc
+.venv/
 hub_data.json
 hub_data.json.lock
 saves/
