@@ -464,7 +464,7 @@ def draw_hero(c, x, y, form, aim, anim, moving, flash=False, rolling=0, weapon=0
     face = 1 if cs >= 0 else -1
     front = sn > -0.35
     big = form == 2
-    shadow(c, x, y + 6, 1.5 if big else 1.0)
+    shadow(c, x, y + 6, 0.85 if form == 0 else (1.5 if big else 1.0))
     if rolling:
         r = 6 if big else 5
         circ_o(c, col, x, y + 1, r)
@@ -476,23 +476,43 @@ def draw_hero(c, x, y, form, aim, anim, moving, flash=False, rolling=0, weapon=0
     ls = 1 if (moving and (anim // 5) % 2) else 0
     lw_ = 3 if big else 2
     boot = WHITE if flash else shade(f["col"], 0.45)
-    rect_o(c, dark, x - 3 - (1 if big else 0), y + 2 - ls, lw_, 4)
-    rect_o(c, dark, x + 1, y + 2 - ((1 - ls) if moving else 0), lw_, 4)
-    pygame.draw.rect(c, boot, (x - 3 - (1 if big else 0), y + 5 - ls, lw_, 1))
-    pygame.draw.rect(c, boot, (x + 1, y + 5 - ((1 - ls) if moving else 0), lw_, 1))
+    if form == 0:
+        lx, rx = x - 2, x + 1
+        ll = y + 2 - ls
+        rl = y + 2 - ((1 - ls) if moving else 0)
+        rect_o(c, dark, lx, ll, 2, 4)
+        rect_o(c, dark, rx, rl, 2, 4)
+        pygame.draw.rect(c, boot, (lx, ll + 3, 2, 1))
+        pygame.draw.rect(c, boot, (rx, rl + 3, 2, 1))
+        kp = WHITE if flash else shade(col, 0.95)
+        pygame.draw.rect(c, kp, (lx, ll + 1, 2, 1))
+        pygame.draw.rect(c, kp, (rx, rl + 1, 2, 1))
+    else:
+        rect_o(c, dark, x - 3 - (1 if big else 0), y + 2 - ls, lw_, 4)
+        rect_o(c, dark, x + 1, y + 2 - ((1 - ls) if moving else 0), lw_, 4)
+        pygame.draw.rect(c, boot, (x - 3 - (1 if big else 0), y + 5 - ls, lw_, 1))
+        pygame.draw.rect(c, boot, (x + 1, y + 5 - ((1 - ls) if moving else 0), lw_, 1))
     tw = 12 if big else 8
     th = 9 if big else 7
+    if form == 0 and not big:
+        tw, th = 6, 8
     ty0 = y - 4 - bob - (1 if big else 0)
     back_fx(c, x, y, form, aim, anim, moving, flash)
     rect_o(c, col, x - tw // 2, ty0, tw, th)
     pygame.draw.rect(c, WHITE if flash else shade(f["col"], 0.75), (x - tw // 2 + 1, ty0 + th - 2, tw - 2, 2))
     pygame.draw.rect(c, acc, (x - tw // 2, ty0 + th // 2, tw, 1))
     if form == 0:
-        pc = WHITE if flash else shade(col, 0.85)
-        pygame.draw.rect(c, pc, (x - tw // 2 - 1, ty0, 3, 3))
-        pygame.draw.rect(c, pc, (x + tw // 2 - 2, ty0, 3, 3))
-        pygame.draw.rect(c, WHITE if flash else (147, 197, 253), (x - 1, ty0 + 2, 2, 2))
-        glow(c, x, ty0 + 3, 7, (96, 165, 250), 90)
+        pc = WHITE if flash else shade(col, 0.9)
+        ed = WHITE if flash else shade(col, 0.6)
+        pygame.draw.rect(c, pc, (x - tw // 2 - 1, ty0, 3, 2))
+        pygame.draw.rect(c, pc, (x + tw // 2 - 2, ty0, 3, 2))
+        pygame.draw.rect(c, ed, (x - tw // 2 - 1, ty0 + 2, 3, 1))
+        pygame.draw.rect(c, ed, (x + tw // 2 - 2, ty0 + 2, 3, 1))
+        pygame.draw.line(c, ed, (x - 2, ty0 + 1), (x + 1, ty0 + 4), 1)
+        pygame.draw.rect(c, WHITE if flash else (147, 197, 253), (x - 1, ty0 + 1, 2, 2))
+        glow(c, x, ty0 + 2, 6, (96, 165, 250), 80)
+        pygame.draw.rect(c, WHITE if flash else shade(col, 0.45), (x - tw // 2, ty0 + th - 2, tw, 1))
+        pygame.draw.rect(c, acc, (x - 1, ty0 + th - 2, 2, 1))
     if form == 1:
         pygame.draw.rect(c, acc, (x - 2, ty0 + 2, 1, 2))
         pygame.draw.rect(c, acc, (x + 1, ty0 + 4, 1, 2))
@@ -536,8 +556,11 @@ def draw_hero(c, x, y, form, aim, anim, moving, flash=False, rolling=0, weapon=0
     circ_o(c, skin, x, hy, hr)
     if form == 0:
         hc = WHITE if flash else (45, 70, 110)
+        hl = WHITE if flash else shade(col, 0.95)
         pygame.draw.polygon(c, hc, [(x - 2, hy - 3), (x, hy - 6), (x + 2, hy - 3)])
         pygame.draw.rect(c, hc, (x - 4, hy - 4, 8, 2))
+        pygame.draw.line(c, hl, (x - 2, hy - 2), (x + 1, hy - 2), 1)
+        pygame.draw.rect(c, acc, (x - 3, hy + 3, 6, 1))
     elif form == 2:
         pygame.draw.line(c, acc, (x - 3, hy - 2), (x + 2, hy + 1), 1)
     elif form == 3:
