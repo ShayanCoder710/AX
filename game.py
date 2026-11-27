@@ -332,7 +332,7 @@ def sfx(name):
 
 # ------------------------------------------------------------------- forms
 FORMS = [
-    dict(name="Shayan", col=(70, 92, 160), skin=(240, 196, 160), accent=(90, 225, 255), speed=1.15, armor=1.0,
+    dict(name="Shayan", col=(38, 64, 110), skin=(48, 74, 118), accent=(96, 165, 250), speed=1.15, armor=1.0,
          fire_cd=12, sp_cost=15, sp_cd=50, key="Q", desc="Pick-up weapons / Piercing charge shot",
          passive="TAB switches weapons"),
     dict(name="EMBER", col=(225, 85, 30), skin=(255, 170, 40), accent=(255, 225, 80), speed=1.2, armor=1.0,
@@ -368,7 +368,7 @@ BOSSES = [
 ]
 
 WEAPONS = [
-    dict(name="BLASTER", desc="Fast, reliable energy bolts", cd=12, col=(150, 160, 182), glow=(90, 225, 255), len=9),
+    dict(name="BLASTER", desc="Fast, reliable energy bolts", cd=12, col=(180, 220, 255), glow=(210, 235, 255), len=9),
     dict(name="SCATTER", desc="Shotgun: 7 pellets, huge close damage", cd=30, col=(190, 130, 70), glow=(255, 190, 90), len=10),
     dict(name="PULSE SMG", desc="Extremely fast, low damage per shot", cd=4, col=(120, 200, 150), glow=(130, 255, 170), len=8),
     dict(name="RAILGUN", desc="Slow, pierces every enemy in line", cd=46, col=(120, 120, 200), glow=(190, 150, 255), len=12),
@@ -402,13 +402,16 @@ def back_fx(c, x, y, form, aim, anim, moving, flash):
         return
     bk = -1 if math.cos(aim) >= 0 else 1
     sway = math.sin(anim * 0.2)
-    if form == 0:      # Shayan's red scarf
+    if form == 0:      # Shayan's blue cape
         pts = [(x + bk * 2, y - 5)]
         for i in range(1, 5):
             lag = i * 1.4 if moving else i * 0.5
             pts.append((x + bk * (2 + i * 2 + lag), y - 5 + i * 0.8 + sway * i * 0.6))
+        capes = [(40, 90, 200), (70, 130, 235), (120, 180, 250), (191, 219, 254)]
         for i in range(4):
-            line_o(c, (225, 60, 80) if i < 3 else (170, 40, 60), pts[i], pts[i + 1], 2)
+            line_o(c, capes[i], pts[i], pts[i + 1], 2 if i < 3 else 1)
+        if (anim // 10) % 2 == 0:
+            pygame.draw.rect(c, (191, 219, 254), (int(pts[3][0]) + 1, int(pts[3][1]) - 1, 1, 1))
     elif form == 1 and moving:
         for i in range(3):
             pygame.draw.rect(c, (255, 150 + i * 30, 40), (x + bk * (5 + i * 3), y - 3 + (anim + i * 3) % 4 - 2, 2, 2))
@@ -484,6 +487,12 @@ def draw_hero(c, x, y, form, aim, anim, moving, flash=False, rolling=0, weapon=0
     rect_o(c, col, x - tw // 2, ty0, tw, th)
     pygame.draw.rect(c, WHITE if flash else shade(f["col"], 0.75), (x - tw // 2 + 1, ty0 + th - 2, tw - 2, 2))
     pygame.draw.rect(c, acc, (x - tw // 2, ty0 + th // 2, tw, 1))
+    if form == 0:
+        pc = WHITE if flash else shade(col, 0.85)
+        pygame.draw.rect(c, pc, (x - tw // 2 - 1, ty0, 3, 3))
+        pygame.draw.rect(c, pc, (x + tw // 2 - 2, ty0, 3, 3))
+        pygame.draw.rect(c, WHITE if flash else (147, 197, 253), (x - 1, ty0 + 2, 2, 2))
+        glow(c, x, ty0 + 3, 7, (96, 165, 250), 90)
     if form == 1:
         pygame.draw.rect(c, acc, (x - 2, ty0 + 2, 1, 2))
         pygame.draw.rect(c, acc, (x + 1, ty0 + 4, 1, 2))
@@ -526,8 +535,9 @@ def draw_hero(c, x, y, form, aim, anim, moving, flash=False, rolling=0, weapon=0
             pygame.draw.polygon(c, (235, 250, 255), [(x + dx - 1, hy - 2), (x + dx, hy - 7 + abs(dx) // 2), (x + dx + 1, hy - 2)])
     circ_o(c, skin, x, hy, hr)
     if form == 0:
-        pygame.draw.rect(c, (60, 40, 34), (x - 4, hy - 5, 8, 3))
-        pygame.draw.rect(c, (60, 40, 34), (x - 5 + face, hy - 6, 3, 2))
+        hc = WHITE if flash else (45, 70, 110)
+        pygame.draw.polygon(c, hc, [(x - 2, hy - 3), (x, hy - 6), (x + 2, hy - 3)])
+        pygame.draw.rect(c, hc, (x - 4, hy - 4, 8, 2))
     elif form == 2:
         pygame.draw.line(c, acc, (x - 3, hy - 2), (x + 2, hy + 1), 1)
     elif form == 3:
@@ -536,10 +546,16 @@ def draw_hero(c, x, y, form, aim, anim, moving, flash=False, rolling=0, weapon=0
         pygame.draw.rect(c, WHITE if flash else (40, 30, 60), (x - 3 + face, hy - 1, 7, 2))
     if front:
         ex = face * 1
-        pygame.draw.rect(c, WHITE, (x - 2 + ex, hy - 1, 2, 2))
-        pygame.draw.rect(c, WHITE, (x + 1 + ex, hy - 1, 2, 2))
-        pygame.draw.rect(c, OUT, (x - 1 + ex, hy, 1, 1))
-        pygame.draw.rect(c, OUT, (x + 2 + ex, hy, 1, 1))
+        if form == 0:
+            sl = WHITE if flash else (147, 197, 253)
+            pygame.draw.rect(c, sl, (x - 3 + ex, hy - 1, 2, 3))
+            pygame.draw.rect(c, sl, (x + 1 + ex, hy - 1, 2, 3))
+            glow(c, x - 1 + ex, hy, 5, (96, 165, 250), 70)
+        else:
+            pygame.draw.rect(c, WHITE, (x - 2 + ex, hy - 1, 2, 2))
+            pygame.draw.rect(c, WHITE, (x + 1 + ex, hy - 1, 2, 2))
+            pygame.draw.rect(c, OUT, (x - 1 + ex, hy, 1, 1))
+            pygame.draw.rect(c, OUT, (x + 2 + ex, hy, 1, 1))
     sx_, sy_ = x + face * (tw // 2 - 1), y - 2 - bob
     hand = (sx_ + cs * 5, sy_ + sn * 5)
     line_o(c, dark, (sx_, sy_), hand, 2)
@@ -826,7 +842,7 @@ class Room:
         elif self.kind == "shop":
             self.npc = dict(kind="merchant", name="Rostam", x=CX * T + 8, y=(CY - 2) * T + 8)
         if self.kind == "start":
-            self.npc = dict(kind="guide", name="Pari", x=(CX + 3) * T + 8, y=(CY - 2) * T + 8)
+            self.npc = dict(kind="guide", name="Sohram", x=(CX + 3) * T + 8, y=(CY - 2) * T + 8)
 
     def bake(self, th):
         bg = pygame.Surface((RPW, RPH))
