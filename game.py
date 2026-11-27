@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MORPH STRIKE  -  top-down pixel dungeon brawler (single file, no assets)
+AX  -  top-down pixel dungeon brawler (single file, no assets)
 
 You are Shayan, a hero with a wrist device (the "Morpher").  Fight through
 dungeon floors full of locked rooms, smart robots and six overlords.
@@ -41,19 +41,27 @@ T = 16                       # tile size in canvas pixels
 RW, RH = 30, 17              # room size in tiles
 RPW, RPH = RW * T, RH * T
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+FONTS_DIR = os.path.join(BASE_DIR, "fonts")
+SAVES_DIR = os.path.join(BASE_DIR, "saves")
+os.makedirs(SAVES_DIR, exist_ok=True)
+
 pygame.mixer.pre_init(22050, -16, 1, 512)
 pygame.init()
 window = pygame.display.set_mode((SW, SH), pygame.RESIZABLE)
-pygame.display.set_caption("MORPH STRIKE")
+pygame.display.set_caption("AX")
 screen = pygame.Surface((SW, SH))
 fullscreen = False
 canvas = pygame.Surface((LW, LH))
 clock = pygame.time.Clock()
-HI_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "morph_strike_hiscore.txt")
-SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shayan_save.json")
+HI_FILE = os.path.join(SAVES_DIR, "ax_hiscore.txt")
+SAVE_FILE = os.path.join(SAVES_DIR, "shayan_save.json")
 
 OUT = (14, 10, 24)
 WHITE = (255, 255, 255)
+
+# JetBrains Mono Bold for crisp UI text
+_JET_FONT_PATH = os.path.join(FONTS_DIR, "JetBrainsMono-Bold.ttf")
 
 
 # ----------------------------------------------------------------- helpers
@@ -119,12 +127,31 @@ NET_KEYS = (
 PARTY_COLORS = {0: (255, 255, 255), 1: (120, 255, 180), 2: (255, 205, 120), 3: (150, 190, 255)}
 
 _fonts = {}
+_pfonts = {}
 
 
 def font(sz):
-    if sz not in _fonts:
-        _fonts[sz] = pygame.font.Font(None, sz)
-    return _fonts[sz]
+    """JetBrains Mono renders larger than pygame's default font, so we scale size down."""
+    key = sz
+    if key not in _fonts:
+        if os.path.isfile(_JET_FONT_PATH):
+            try:
+                # ~0.72 keeps visual size close to the old default Font(None, sz)
+                scaled = max(9, int(round(sz * 0.72)))
+                _fonts[key] = pygame.font.Font(_JET_FONT_PATH, scaled)
+            except Exception:
+                _fonts[key] = pygame.font.Font(None, sz)
+        else:
+            _fonts[key] = pygame.font.Font(None, sz)
+    return _fonts[key]
+
+
+def pfont(sz):
+    """Default pixel font, kept for the in-game pixel-style canvas labels."""
+    key = sz
+    if key not in _pfonts:
+        _pfonts[key] = pygame.font.Font(None, sz)
+    return _pfonts[key]
 
 
 _text_cache = {}
@@ -174,8 +201,8 @@ def ptext(c, s, x, y, col=WHITE, size=13):
     key = (s, col, size)
     img = _ptc.get(key)
     if img is None:
-        a = font(size).render(s, False, col)
-        d = font(size).render(s, False, OUT)
+        a = pfont(size).render(s, False, col)
+        d = pfont(size).render(s, False, OUT)
         img = pygame.Surface((a.get_width() + 2, a.get_height() + 2), pygame.SRCALPHA)
         for ox, oy in ((0, 1), (2, 1), (1, 0), (1, 2)):
             img.blit(d, (ox, oy))
@@ -2179,6 +2206,7 @@ class Game:
         self.state = "menu"
         self.t = 0
         self.hi = 0
+        self.pressed = set()
         try:
             with open(HI_FILE) as fh:
                 self.hi = int(fh.read().strip())
@@ -2968,6 +2996,7 @@ class Game:
 
     def event(self, ev):
         if ev.type == pygame.KEYDOWN:
+            self.pressed.add(ev.key)
             k = ev.key
             if self.state == "menu":
                 if k in (pygame.K_RETURN, pygame.K_SPACE):
@@ -2996,7 +3025,7 @@ class Game:
                     if self.mode == "solo":
                         self.save_game()
                 else:
-                    self.key_action(p, k, pygame.key.get_pressed())
+                    self.key_action(p, k, KState(self.pressed))
             elif self.state == "pause":
                 if self.mode == "client":
                     return
@@ -3044,6 +3073,10 @@ class Game:
                     self.join_connect()
                 elif ev.unicode and ev.unicode.isprintable():
                     self._join_set(self._join_cur() + ev.unicode, 48)
+        elif ev.type == pygame.KEYUP:
+            self.pressed.discard(ev.key)
+        elif ev.type == pygame.ACTIVEEVENT and ev.gain == 0:
+            self.pressed.clear()
         elif ev.type == pygame.USEREVENT + 7:
             j = getattr(ev, "j", None)
             if j == "ok":
@@ -3153,14 +3186,25 @@ class Game:
         t = msg.get("t")
         if t == "joined":
             p = self.add_player(msg.get("name", "P%d" % pid), pid)
+            # Late-join: spawn near host, brief invuln, full HP/energy so they can orient
+            host_p = self.player
+            p.x = host_p.x + random.uniform(-20, 20)
+            p.y = host_p.y + random.uniform(-16, 16)
+            p.inv = 90
+            p.hp = p.max_hp
+            p.shield = p.max_shield
+            p.energy = p.max_energy
             self.toast_txt = p.name.upper() + " JOINED"
-            self.toast_t = 150
+            self.toast_t = 180
+            # Full world + live state so late joiner sees current floor, morphs, upgrades, etc.
             self.host.broadcast(self.net_setup(), only=pid)
             self.host.broadcast(self.net_state(), only=pid)
+            self.host.broadcast({"t": "toast", "txt": self.toast_txt, "dur": 150})
         elif t == "left":
-            self.remove_player(pid)
-            self.toast_txt = "A PLAYER LEFT"
+            name = self.remove_player(pid)
+            self.toast_txt = (name or "A PLAYER") + " LEFT"
             self.toast_t = 150
+            self.host.broadcast({"t": "toast", "txt": self.toast_txt, "dur": 120})
         elif t == "input":
             ks = KState(msg.get("keys", []))
             prev = self.remote_prev.get(pid)
@@ -3170,6 +3214,9 @@ class Game:
                     self.remote_keydown(pid, k, ks)
             self.remote_prev[pid] = ks
             self.remote_state[pid] = ks
+        elif t == "toast":
+            self.toast_txt = msg.get("txt", "")
+            self.toast_t = msg.get("dur", 120)
 
     def net_tick(self, keys):
         if self.mode == "host" and self.host:
@@ -3219,6 +3266,10 @@ class Game:
                     aim=round(q.aim, 2), mv=1 if q.moving else 0, an=q.anim % 120,
                     roll=q.roll, dash=q.dash, inv=q.inv, fl=q.flash, spc=q.sp_cd,
                     rcd=q.roll_cd, rcm=q.roll_cd_max,
+                    # extra stats so clients see correct morph speed / damage / upgrades
+                    dmg=round(q.dmg_mult, 3), spd=round(q.speed_mult, 3),
+                    grd=round(q.guard, 3), prc=q.pierce, crt=round(q.crit, 3),
+                    fmul=round(q.fire_mult, 3), lch=q.leech,
                     trail=[(round(a, 1), round(b, 1)) for a, b in q.trail])
 
     def net_bullet(self, b):
@@ -3269,8 +3320,13 @@ class Game:
             self.client_setup(msg)
         elif t == "state":
             self.client_state(msg)
+        elif t == "toast":
+            self.toast_txt = msg.get("txt", "")
+            self.toast_t = msg.get("dur", 120)
         elif t == "bye":
             self.world_ready = False
+            self.toast_txt = "HOST DISCONNECTED"
+            self.toast_t = 180
 
     def client_setup(self, d):
         self.floor, self.floor_seed = d["floor"], d["seed"]
@@ -3319,6 +3375,21 @@ class Game:
             q.aim, q.moving, q.anim = a["aim"], bool(a["mv"]), a["an"]
             q.roll, q.dash, q.inv, q.flash = a["roll"], a["dash"], a["inv"], a["fl"]
             q.sp_cd, q.roll_cd, q.roll_cd_max = a["spc"], a["rcd"], a["rcm"]
+            # apply upgrade / morph-related stats so UI & visuals stay consistent
+            if "dmg" in a:
+                q.dmg_mult = a["dmg"]
+            if "spd" in a:
+                q.speed_mult = a["spd"]
+            if "grd" in a:
+                q.guard = a["grd"]
+            if "prc" in a:
+                q.pierce = a["prc"]
+            if "crt" in a:
+                q.crit = a["crt"]
+            if "fmul" in a:
+                q.fire_mult = a["fmul"]
+            if "lch" in a:
+                q.leech = a["lch"]
             q.trail = [tuple(t) for t in a["trail"]]
         for i in range(1, len(self.players)):
             p = self.players[i]
@@ -3903,6 +3974,11 @@ class Game:
         text(s, "SCORE %d" % self.score, 40, SW - 18, 14, (255, 240, 150), right=True)
         text(s, "FLOOR %d    COINS %d" % (self.floor, self.coins), 26, SW - 18, 52, (210, 210, 255), right=True)
         text(s, "BEST %d" % self.hi, 20, SW - 18, 82, (160, 160, 200), right=True)
+        if self.mode in ("host", "client"):
+            hub = self.host if self.mode == "host" else self.client
+            rtt = int(getattr(hub, "rtt_ms", 0))
+            pcol = (120, 255, 140) if rtt < 150 else ((255, 220, 90) if rtt < 400 else (255, 120, 90))
+            text(s, "HUB PING ~%dms" % rtt, 20, SW - 18, 110, pcol, right=True)
         if pc > 1:
             yy = 280
             for q in alive:
@@ -4144,7 +4220,7 @@ class Game:
         canvas.blit(self.vig, (0, 0))
         big = pygame.transform.scale(canvas, (SW, SH))
         screen.blit(big, (0, 0))
-        text(screen, "MORPH STRIKE", 150, SW // 2, 110, WHITE, center=True)
+        text(screen, "AX", 180, SW // 2, 110, WHITE, center=True)
         text(screen, "One wrist device.  Five alien forms.  Endless dungeon.", 38, SW // 2, 190, (170, 230, 255), center=True)
         text(screen, "THE OVERLORDS   " + "   ".join(b["name"] for b in BOSSES), 24, SW // 2, 224, (255, 130, 200), center=True)
         if (t // 30) % 2 == 0:
@@ -4187,8 +4263,9 @@ def main():
                 int_scale = not int_scale
                 continue
             g.event(ev)
-        g.update(pygame.key.get_pressed())
-        g.net_tick(pygame.key.get_pressed())
+        ks = KState(g.pressed)
+        g.update(ks)
+        g.net_tick(ks)
         g.draw()
         ww, wh = window.get_size()
         sc = min(ww / SW, wh / SH)

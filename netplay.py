@@ -1,3 +1,4 @@
+import http.client
 import json
 import os
 import queue
@@ -5,12 +6,12 @@ import re
 import threading
 import time
 import urllib.parse
-import urllib.request
 
 HUB_URL = os.environ.get("MORPH_HUB_URL", "https://morph-strike.xo.je/index.php").strip()
 POLL_EVERY = 0.3
+POLL_ACTIVE = 0.15
 MAX_CLIENTS = 3
-_COOKIE_FILE = os.path.join(os.path.expanduser("~"), ".morph_strike_hub_cookie")
+_COOKIE_FILE = os.path.join(os.path.expanduser("~"), ".ax_hub_cookie")
 _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
 
@@ -161,15 +162,45 @@ def _solve_waf():
     return cookie
 
 
+class _Session:
+    def __init__(self):
+        u = urllib.parse.urlsplit(HUB_URL)
+        self.host = u.netloc
+        self.path = u.path or "/"
+        self.port = u.port or 443
+        self._lock = threading.Lock()
+        self._conn = None
+        self.rtt_ms = 0
+
+    def raw(self, body, cookie, timeout):
+        headers = {"User-Agent": _UA, "Accept": "application/json, text/plain, */*"}
+        if body is not None:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        if cookie:
+            headers["Cookie"] = "__test=" + cookie
+        method = "POST" if body is not None else "GET"
+        last = None
+        for _ in range(2):
+            with self._lock:
+                try:
+                    if self._conn is None:
+                        self._conn = http.client.HTTPSConnection(self.host, self.port, timeout=timeout)
+                    self._conn.request(method, self.path, body=body, headers=headers)
+                    t0 = time.time()
+                    data = self._conn.getresponse().read()
+                    self.rtt_ms = int((time.time() - t0) * 1000)
+                    return data.decode("utf-8", "replace")
+                except Exception as exc:
+                    last = exc
+                    self._conn = None
+        raise RuntimeError("relay unreachable: %s" % last)
+
+
+_SESSION = _Session()
+
+
 def _http(body, cookie, timeout):
-    headers = {"User-Agent": _UA, "Accept": "application/json, text/plain, */*"}
-    if body is not None:
-        headers["Content-Type"] = "application/x-www-form-urlencoded"
-    if cookie:
-        headers["Cookie"] = "__test=" + cookie
-    req = urllib.request.Request(HUB_URL, data=body, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read().decode("utf-8", "replace")
+    return _SESSION.raw(body, cookie, timeout)
 
 
 def _post(params, timeout=8.0):
@@ -203,6 +234,7 @@ class _Hub:
         self._thread = None
         self.q = queue.Queue()
         self._out = queue.Queue()
+        self.rtt_ms = 0
 
     def _join(self, timeout):
         deadline = time.time() + timeout
@@ -242,9 +274,13 @@ class _Hub:
                 try:
                     r = _post({"action": "poll", "room": self.room, "peer": self.peer,
                                "last_seq": self._last_seq}, timeout=6.0)
-                    delay = POLL_EVERY
+                    self.rtt_ms = _SESSION.rtt_ms
                     if r.get("error") == "slow_down":
                         delay = 1.0
+                    elif r.get("msgs"):
+                        delay = POLL_ACTIVE
+                    else:
+                        delay = POLL_EVERY
                     self._last_seq = max(self._last_seq, int(r.get("seq", 0)))
                     for m in r.get("msgs", []):
                         self._route(m)
