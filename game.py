@@ -5155,26 +5155,69 @@ class Game:
             text(s, "%d HIT  x%.1f" % (self.combo, self.mult()), 34 + int(5 * k), SW - 18, 106, (255, 150, 60), right=True)
             pygame.draw.rect(s, (255, 150, 60), (SW - 18 - int(160 * k), 140, int(160 * k), 4))
         # minimap
-        mx0, my0 = SW - 125, 250
+        cells = {}
         for (gx, gy), rm in self.rooms.items():
             adj = any((gx + dx, gy + dy) in self.rooms and self.rooms[(gx + dx, gy + dy)].visited for dx, dy in DIRS.values())
-            if not (rm.visited or adj):
-                continue
-            col = {"start": (110, 160, 255), "combat": (200, 80, 90), "boss": (255, 70, 190),
-                   "treasure": (255, 215, 80), "fountain": (90, 210, 255), "elite": (255, 190, 90),
-                   "shop": (110, 240, 150), "hub": (255, 225, 130)}[rm.kind]
-            if rm.state == "done" and rm.kind == "combat":
-                col = (90, 100, 130)
-            if not rm.visited:
-                col = shade(col, 0.35)
-            rx, ry = mx0 + gx * 30, my0 + gy * 20
-            for d, (dx, dy) in DIRS.items():
-                if d in rm.doors:
-                    pygame.draw.line(s, (80, 76, 120), (rx + 11 + dx * 11, ry + 7 + dy * 7), (rx + 11 + dx * 15, ry + 7 + dy * 10), 2)
-            pygame.draw.rect(s, col, (rx, ry, 22, 14), border_radius=3)
-            if rm is self.room:
-                pygame.draw.rect(s, WHITE, (rx - 2, ry - 2, 26, 18), 2, border_radius=4)
-                pygame.draw.circle(s, WHITE, (rx + 11, ry + 7), 2)
+            if rm.visited or adj:
+                cells[(gx, gy)] = rm
+        if cells:
+            gxs = [k[0] for k in cells]
+            gys = [k[1] for k in cells]
+            mnx, mxx, mny, mxy = min(gxs), max(gxs), min(gys), max(gys)
+            pw = max((mxx - mnx + 1) * 30 + 24, 170)
+            ph = (mxy - mny + 1) * 20 + 52
+            pxx, pty = SW - 14 - pw, 150
+            pygame.draw.rect(s, (18, 16, 34), (pxx, pty, pw, ph), border_radius=10)
+            pygame.draw.rect(s, (90, 86, 130), (pxx, pty, pw, ph), 1, border_radius=10)
+            text(s, "MAP - FLOOR %d" % self.floor, 14, pxx + 10, pty + 8, (190, 190, 230))
+            ox = pxx + (pw - (mxx - mnx + 1) * 30) // 2 - mnx * 30
+            oy = pty + 26 - mny * 20
+            cc = {}
+            for (gx, gy) in cells:
+                cc[(gx, gy)] = (ox + gx * 30 + 11, oy + gy * 20 + 7)
+            for (gx, gy), rm in cells.items():
+                for d, (dx, dy) in DIRS.items():
+                    n = (gx + dx, gy + dy)
+                    if n in cells:
+                        if (gx, gy) < n:
+                            pygame.draw.line(s, (80, 76, 120), cc[(gx, gy)], cc[n], 2)
+                    elif d in rm.doors:
+                        pygame.draw.line(s, (80, 76, 120),
+                                         (ox + gx * 30 + 11 + dx * 13, oy + gy * 20 + 7 + dy * 9),
+                                         (ox + gx * 30 + 11 + dx * 17, oy + gy * 20 + 7 + dy * 13), 2)
+            for (gx, gy), rm in cells.items():
+                rx, ry = ox + gx * 30, oy + gy * 20
+                col = {"start": (110, 160, 255), "combat": (200, 80, 90), "boss": (255, 70, 190),
+                       "treasure": (255, 215, 80), "fountain": (90, 210, 255), "elite": (255, 190, 90),
+                       "shop": (110, 240, 150), "hub": (255, 225, 130)}[rm.kind]
+                if rm.state == "done" and rm.kind == "combat":
+                    col = (90, 100, 130)
+                if not rm.visited:
+                    col = shade(col, 0.35)
+                pygame.draw.rect(s, col, (rx, ry, 22, 14), border_radius=3)
+                if rm.kind == "boss":
+                    pygame.draw.rect(s, WHITE, (rx + 17, ry - 4, 6, 6), border_radius=1)
+                elif rm.kind == "elite":
+                    pygame.draw.circle(s, (255, 190, 90), (rx + 20, ry - 1), 3)
+            ckey = (self.room.gx, self.room.gy)
+            if ckey in cells:
+                rx, ry = ox + self.room.gx * 30, oy + self.room.gy * 20
+                lw = 2 + (self.t // 18) % 2
+                pygame.draw.rect(s, WHITE, (rx - lw, ry - lw, 22 + 2 * lw, 14 + 2 * lw), 2, border_radius=4)
+            for q in alive:
+                if q.hp <= 0:
+                    continue
+                px2 = int(ox + self.room.gx * 30 + clamp(q.x / RPW, 0.0, 1.0) * 22)
+                py2 = int(oy + self.room.gy * 20 + clamp(q.y / RPH, 0.0, 1.0) * 14)
+                qcol = PARTY_COLORS.get(q.pid, (255, 255, 255))
+                pygame.draw.circle(s, qcol, (px2, py2), 3)
+                pygame.draw.circle(s, (10, 8, 20), (px2, py2), 3, 1)
+            lx = pxx + 10
+            ly = pty + ph - 12
+            for lbl, c2 in (("BOSS", (255, 70, 190)), ("ELITE", (255, 190, 90)), ("DONE", (90, 100, 130))):
+                pygame.draw.rect(s, c2, (lx, ly - 6, 8, 8), border_radius=2)
+                text(s, lbl, 12, lx + 12, ly, (170, 170, 200))
+                lx += 52
         for e in self.room.enemies:
             if e.kind == "boss":
                 bw = 560
