@@ -462,6 +462,18 @@ THEMES = [
     dict(f1=(52, 26, 34), f2=(60, 30, 40), grid=(40, 20, 28), cap=(28, 14, 20), face=(96, 44, 58),
          mortar=(66, 32, 44), torch=(255, 90, 120), name="MOLTEN ABYSS",
          amb=(255, 110, 90), ambtype=2, deco=(230, 70, 60), decotype=2),
+    dict(f1=(46, 92, 50), f2=(56, 104, 60), grid=(34, 70, 40), cap=(16, 34, 20), face=(86, 130, 84),
+         mortar=(58, 94, 58), torch=(170, 255, 150), name="VERDANT REACH",
+         amb=(170, 255, 140), ambtype=7, deco=(70, 185, 80), decotype=7,
+         msh=(140, 235, 110), msh2=(250, 220, 130)),
+    dict(f1=(58, 24, 26), f2=(70, 32, 30), grid=(44, 18, 22), cap=(24, 10, 14), face=(102, 44, 42),
+         mortar=(72, 28, 28), torch=(255, 100, 40), name="INFERNO",
+         amb=(255, 95, 55), ambtype=8, deco=(165, 60, 38), decotype=8,
+         msh=(255, 120, 40), msh2=(110, 20, 26)),
+    dict(f1=(206, 212, 230), f2=(218, 224, 240), grid=(172, 182, 206), cap=(148, 156, 186), face=(194, 200, 222),
+         mortar=(166, 174, 198), torch=(255, 240, 180), name="CELESTIAL GARDEN",
+         amb=(255, 240, 190), ambtype=9, deco=(148, 128, 188), decotype=9,
+         msh=(255, 235, 160), msh2=(240, 245, 255)),
 ]
 
 
@@ -1007,7 +1019,7 @@ class Room:
                         pygame.draw.rect(bg, th["grid"], (px + 11, py + 10, 1, 1))
                     dc = th.get("deco", (80, 80, 100))
                     dt = th.get("decotype", 0)
-                    if (h % 29 == 0) or (dt in (4, 5, 6) and h % 11 == 0):
+                    if (h % 29 == 0) or (dt in (4, 5, 6, 7, 8, 9) and h % 11 == 0):
                         if dt == 0:
                             pygame.draw.line(bg, dc, (px + 4 + h % 5, py + 5), (px + 8 + h % 4, py + 9), 1)
                             pygame.draw.line(bg, dc, (px + 8 + h % 4, py + 9), (px + 10 + h % 3, py + 6), 1)
@@ -1041,6 +1053,46 @@ class Room:
                             pygame.draw.rect(bg, shade(dc, 0.55), (nx_ + 7, ny_ + 4, 3, 1))
                             if h % 3 == 0:
                                 pygame.draw.rect(bg, shade(dc, 2.4), (nx_ + 4, ny_ + 4, 2, 2))
+                        elif dt == 7:
+                            gx2 = px + 2 + h % 10
+                            gy2 = py + 5 + h % 8
+                            for bi in range(3):
+                                pygame.draw.line(bg, shade(dc, 0.85 + 0.3 * (bi % 2)), (gx2 + bi, gy2), (gx2 + bi + 1, gy2 - 3), 1)
+                            pygame.draw.line(bg, shade(dc, 0.7), (gx2 + 1, gy2 - 2), (gx2 + 4, gy2 - 4), 1)
+                            if h % 3 == 0:
+                                mc = th.get("msh", (140, 230, 120))
+                                pygame.draw.circle(bg, mc, (gx2 + 5, gy2 - 4), 2)
+                                pygame.draw.circle(bg, shade(mc, 1.8), (gx2 + 5, gy2 - 4), 1)
+                            elif h % 5 == 0:
+                                fc = th.get("msh2", (250, 220, 130))
+                                pygame.draw.rect(bg, fc, (gx2 + 6, gy2 - 3, 2, 2))
+                                pygame.draw.rect(bg, shade(fc, 0.6), (gx2 + 6, gy2 - 1, 1, 2))
+                        elif dt == 8:
+                            cx_ = px + 2 + h % 9
+                            cy_ = py + 2 + h % 9
+                            if h % 5 == 0:
+                                mc = th.get("msh", (255, 120, 40)) if h % 2 else th.get("msh2", (110, 20, 26))
+                                pygame.draw.circle(bg, mc, (cx_ + 4, cy_ + 4), 3, 1)
+                                pygame.draw.circle(bg, shade(mc, 0.5), (cx_ + 4, cy_ + 4), 1)
+                            else:
+                                pygame.draw.line(bg, shade(dc, 0.7), (cx_, cy_), (cx_ + 4, cy_ + 5), 1)
+                                pygame.draw.line(bg, shade(dc, 0.55), (cx_ + 4, cy_ + 5), (cx_ + 7, cy_ + 3), 1)
+                                if h % 4 == 0:
+                                    pygame.draw.rect(bg, shade(dc, 1.6), (cx_ + 4, cy_ + 5, 1, 2))
+                        elif dt == 9:
+                            cx_ = px + 2 + h % 9
+                            cy_ = py + 3 + h % 8
+                            if h % 4 == 0:
+                                mc = th.get("msh", (255, 235, 160))
+                                pygame.draw.circle(bg, mc, (cx_ + 3, cy_ + 3), 2, 1)
+                                for i in range(4):
+                                    a_ = i * math.pi / 2 + 0.78
+                                    pygame.draw.line(bg, shade(mc, 0.9), (cx_ + 3 + int(math.cos(a_) * 3), cy_ + 3 + int(math.sin(a_) * 3)),
+                                                     (cx_ + 3 + int(math.cos(a_) * 5), cy_ + 3 + int(math.sin(a_) * 5)), 1)
+                            else:
+                                mc2 = th.get("msh2", (240, 245, 255))
+                                pygame.draw.line(bg, shade(dc, 0.9), (cx_, cy_ + 1), (cx_ + 5, cy_ + 3), 1)
+                                pygame.draw.line(bg, mc2, (cx_ + 1, cy_ + 4), (cx_ + 6, cy_ + 5), 1)
                         else:
                             pygame.draw.line(bg, dc, (px + 4 + h % 4, py + 4 + h % 5), (px + 10, py + 8 + h % 3), 1)
                             pygame.draw.line(bg, dc, (px + 10, py + 8 + h % 3), (px + 5 + h % 4, py + 11), 1)
@@ -1095,6 +1147,14 @@ class Room:
                 a = i * math.pi / 3
                 pygame.draw.line(bg, (120, 95, 35), (mid[0] + int(math.cos(a) * 32), mid[1] + int(math.sin(a) * 32)),
                                  (mid[0] + int(math.cos(a) * 46), mid[1] + int(math.sin(a) * 46)), 1)
+        elif self.kind == "hub":
+            pygame.draw.circle(bg, (232, 202, 112), mid, 42, 2)
+            pygame.draw.circle(bg, (150, 130, 70), mid, 28, 1)
+            for i in range(4):
+                a = i * math.pi / 2
+                pygame.draw.line(bg, (150, 130, 70), (mid[0] + int(math.cos(a) * 28), mid[1] + int(math.sin(a) * 28)),
+                                 (mid[0] + int(math.cos(a) * 42), mid[1] + int(math.sin(a) * 42)), 1)
+            pygame.draw.circle(bg, (255, 235, 170), mid, 5)
         for (tx, ty) in self.torches:
             px, py = tx * T + 8, ty * T + 4
             pygame.draw.rect(bg, OUT, (px - 2, py + 2, 4, 6))
@@ -3013,48 +3073,43 @@ class Game:
     def gen_floor(self):
         self.theme = THEMES[(self.floor - 1) % len(THEMES)]
         random.seed(self.floor_seed)
-        n = min(7 + self.floor, 12)
-        cells = {(0, 0): None}
-        order = [(0, 0)]
-        edges = set()
-        guard = 0
-        while len(order) < n and guard < 500:
-            guard += 1
-            base = random.choice(order)
-            d = random.choice(list(DIRS))
-            nx, ny = base[0] + DIRS[d][0], base[1] + DIRS[d][1]
-            if (nx, ny) in cells or abs(nx) > 3 or abs(ny) > 2:
-                continue
-            cells[(nx, ny)] = base
-            order.append((nx, ny))
-            edges.add(frozenset(((nx, ny), base)))
-        for a in order:
-            for d, (dx, dy) in DIRS.items():
-                b = (a[0] + dx, a[1] + dy)
-                if b in cells and frozenset((a, b)) not in edges and random.random() < 0.25:
-                    edges.add(frozenset((a, b)))
-        depth = {(0, 0): 0}
-        dq = deque([(0, 0)])
+        chain = [((0, 0), (1, 0)), ((1, 0), (1, -1)), ((1, -1), (1, -2)), ((1, 0), (2, 0)),
+                 ((2, 0), (3, 0)), ((3, 0), (4, 0)), ((1, 0), (1, 1)), ((1, 1), (1, 2))]
+        extras = []
+        if self.floor >= 4:
+            extras.append(((2, 0), (2, 1)))
+        if self.floor >= 6:
+            extras.append(((1, 2), (0, 2)))
+        if self.floor >= 8:
+            extras.append(((1, -2), (2, -2)))
+        alln = chain + extras
+        edges = {frozenset(e) for e in alln}
+        nbrs = {}
+        for e in alln:
+            nbrs.setdefault(e[0], []).append(e[1])
+            nbrs.setdefault(e[1], []).append(e[0])
+        order = [chain[0][0]]
+        seen = {chain[0][0]}
+        dq = deque([chain[0][0]])
         while dq:
             a = dq.popleft()
-            for d, (dx, dy) in DIRS.items():
-                b = (a[0] + dx, a[1] + dy)
-                if b in cells and frozenset((a, b)) in edges and b not in depth:
-                    depth[b] = depth[a] + 1
+            for b in nbrs.get(a, []):
+                if b not in seen:
+                    seen.add(b)
+                    order.append(b)
                     dq.append(b)
-        boss = max(depth, key=lambda k: depth[k])
-        rest = [k for k in order if k not in ((0, 0), boss)]
+        kinds = {(0, 0): "start", (1, 0): "hub", (4, 0): "boss"}
+        rest = [k for k in order if k not in ((0, 0), (1, 0), (4, 0))]
         random.shuffle(rest)
-        kinds = {(0, 0): "start", boss: "boss"}
         if rest:
             kinds[rest.pop()] = "treasure"
-        if rest and len(order) >= 6:
+        if rest:
             kinds[rest.pop()] = "fountain"
-        if rest and len(order) >= 6:
+        if rest and self.floor >= 2:
             kinds[rest.pop()] = "shop"
-        if rest and len(order) >= 7 and self.floor >= 2:
+        if rest and self.floor >= 3:
             kinds[rest.pop()] = "elite"
-        if rest and len(order) >= 10 and self.floor >= 4:
+        if rest and self.floor >= 7:
             kinds[rest.pop()] = "elite"
         for k in rest:
             kinds[k] = "combat"
@@ -3085,9 +3140,15 @@ class Game:
                 vx_, vy_ = random.uniform(-0.05, 0.05), random.uniform(-0.32, -0.16)
             elif vt == 6:
                 vx_, vy_ = random.uniform(-0.07, 0.07), random.uniform(-0.18, -0.05)
+            elif vt == 7:
+                vx_, vy_ = random.uniform(-0.07, 0.07), random.uniform(-0.14, 0.02)
+            elif vt == 8:
+                vx_, vy_ = random.uniform(-0.16, 0.16), random.uniform(-0.55, -0.25)
+            elif vt == 9:
+                vx_, vy_ = random.uniform(-0.04, 0.04), random.uniform(0.06, 0.14)
             else:
                 vx_, vy_ = random.uniform(-0.1, 0.1), random.uniform(0.15, 0.35)
-            sz = 2 if vt in (4, 5, 6) else 1
+            sz = 2 if vt in (4, 5, 6, 8, 9) else 1
             self.ambient.append([x_, y_, vx_, vy_, random.uniform(0, 6.28), sz])
         random.seed()
         self.room = self.rooms[(0, 0)]
@@ -3148,6 +3209,8 @@ class Game:
                 self.show_banner("ROOM LOCKED")
         elif newly and first and self.floor >= 1:
             self.show_banner("FLOOR %d - %s" % (self.floor, self.theme["name"]))
+        elif newly and r.kind == "hub":
+            self.show_banner("THE CROSSROADS - ALL PATHS MEET HERE")
         elif newly and r.kind == "treasure":
             self.show_banner("TREASURE ROOM")
         elif newly and r.kind == "fountain":
@@ -5077,7 +5140,7 @@ class Game:
                 continue
             col = {"start": (110, 160, 255), "combat": (200, 80, 90), "boss": (255, 70, 190),
                    "treasure": (255, 215, 80), "fountain": (90, 210, 255), "elite": (255, 190, 90),
-                   "shop": (110, 240, 150)}[rm.kind]
+                   "shop": (110, 240, 150), "hub": (255, 225, 130)}[rm.kind]
             if rm.state == "done" and rm.kind == "combat":
                 col = (90, 100, 130)
             if not rm.visited:
