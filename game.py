@@ -1586,6 +1586,14 @@ ETYPES = {
     "bomber":  dict(hp=34, spd=1.15, hw=4, rad=6, val=140, touch=16, cost=2.2),
     "boss":    dict(hp=650, spd=0.5, hw=10, rad=14, val=3000, touch=14, cost=0),
 }
+FLOOR_POOLS = {
+    1: [("grunt", 4), ("gunner", 3), ("swarmer", 2)],
+    2: [("stalker", 3), ("boomer", 3), ("gunner", 2), ("swarmer", 2)],
+    3: [("aegis", 3), ("sniper", 3), ("spire", 2)],
+    4: [("aegis", 3), ("sniper", 2), ("spire", 2), ("mender", 2)],
+    5: [("brute", 3), ("bomber", 3), ("stalker", 2)],
+    6: [("brute", 3), ("bomber", 2), ("spitter", 2), ("mender", 2)],
+}
 DIRS8 = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
 
@@ -1610,7 +1618,9 @@ class Enemy:
         self.name = None
         if kind == "boss":
             b = BOSSES[variant % len(BOSSES)]
-            self.name = b["name"]
+            cyc = (floor - 1) // len(BOSSES)
+            romans = ("II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII")
+            self.name = b["name"] + ("" if cyc == 0 else " " + (romans[cyc - 1] if cyc < len(romans) else str(cyc + 1)))
             self.bpool = b["pool"]
             self.bsummon = b["summon"]
             self.bsummons = b["summons"]
@@ -3071,7 +3081,16 @@ class Game:
 
     # ---- floor generation
     def gen_floor(self):
-        self.theme = THEMES[(self.floor - 1) % len(THEMES)]
+        fn = self.floor
+        if fn <= 2:
+            th_i = 13
+        elif fn <= 4:
+            th_i = 15
+        elif fn <= 6:
+            th_i = 14
+        else:
+            th_i = (fn - 1) % 13
+        self.theme = THEMES[th_i]
         random.seed(self.floor_seed)
         chain = [((0, 0), (1, 0)), ((1, 0), (1, -1)), ((1, -1), (1, -2)), ((1, 0), (2, 0)),
                  ((2, 0), (3, 0)), ((3, 0), (4, 0)), ((1, 0), (1, 1)), ((1, 1), (1, 2))]
@@ -3488,23 +3507,26 @@ class Game:
 
     def make_wave(self, idx):
         f = self.floor
-        pool = [("grunt", 3), ("gunner", 3), ("swarmer", 2)]
-        if f >= 2:
-            pool += [("stalker", 2), ("boomer", 2), ("bomber", 2)]
-        if f >= 3:
-            pool += [("aegis", 2), ("spire", 1), ("sniper", 2)]
-        if f >= 4:
-            pool += [("mender", 2), ("brute", 2)]
-        if f >= 5:
-            pool += [("spitter", 2)]
-        if f >= 6:
-            pool += [("wraith", 2), ("spitter", 1)]
-        if f >= 7:
-            pool += [("warden", 2)]
-        if f >= 10:
-            pool += [("hex", 2)]
-        if f >= 11:
-            pool += [("gargoyle", 2)]
+        if f in FLOOR_POOLS:
+            pool = list(FLOOR_POOLS[f])
+        else:
+            pool = [("grunt", 3), ("gunner", 3), ("swarmer", 2)]
+            if f >= 2:
+                pool += [("stalker", 2), ("boomer", 2), ("bomber", 2)]
+            if f >= 3:
+                pool += [("aegis", 2), ("spire", 1), ("sniper", 2)]
+            if f >= 4:
+                pool += [("mender", 2), ("brute", 2)]
+            if f >= 5:
+                pool += [("spitter", 2)]
+            if f >= 6:
+                pool += [("wraith", 2), ("spitter", 1)]
+            if f >= 7:
+                pool += [("warden", 2)]
+            if f >= 10:
+                pool += [("hex", 2)]
+            if f >= 11:
+                pool += [("gargoyle", 2)]
         budget = 6 + f * 3 + idx * 1.8 + random.randint(0, 2)
         kinds = []
         guard = 0
