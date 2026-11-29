@@ -16,10 +16,11 @@ CONTROLS
   K / X ..................... special move (costs energy)
   Shift / Space ............. dodge roll (invulnerable for a moment)
   1 2 3 4 5 ................. EMBER / BASALT / ZEPHYR / VOLT / GLACIA
-  Q ......................... back to Shayan     E ... next form
+  Q ......................... back to Shayan
   TAB / B ................... switch weapon (Shayan form)
   F ......................... talk to NPCs / open the shop
   P / Esc ................... pause   (S or F5 = save the game)
+  E ......................... save and go to the menu
 """
 import http.client
 import json
@@ -60,6 +61,26 @@ canvas = pygame.Surface((LW, LH))
 clock = pygame.time.Clock()
 HI_FILE = os.path.join(SAVES_DIR, "ax_hiscore.txt")
 SAVE_FILE = os.path.join(SAVES_DIR, "shayan_save.json")
+SETTINGS_FILE = os.path.join(SAVES_DIR, "ax_settings.json")
+
+VOL = 1.0
+
+
+def load_settings():
+    global VOL
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as fh:
+            VOL = clamp(float(json.load(fh).get("vol", 1.0)), 0.0, 1.0)
+    except Exception:
+        VOL = 1.0
+
+
+def save_settings():
+    try:
+        with open(SETTINGS_FILE, "w", encoding="utf-8") as fh:
+            json.dump({"vol": round(VOL, 2)}, fh)
+    except Exception:
+        pass
 
 OUT = (14, 10, 24)
 WHITE = (255, 255, 255)
@@ -330,6 +351,22 @@ def sfx(name):
             pass
 
 
+def apply_volume():
+    for s in SND.values():
+        if s:
+            try:
+                s.set_volume(VOL)
+            except Exception:
+                pass
+
+
+def set_volume(v):
+    global VOL
+    VOL = clamp(round(float(v), 2), 0.0, 1.0)
+    apply_volume()
+    save_settings()
+
+
 # ------------------------------------------------------------------- forms
 FORMS = [
     dict(name="Shayan", col=(38, 64, 110), skin=(48, 74, 118), accent=(96, 165, 250), speed=1.15, armor=1.0,
@@ -365,6 +402,8 @@ BOSSES = [
          pool=("spiral", "aimed", "summon", "ring"), summon=("gunner", "stalker"), summons=3),
     dict(name="OBRIZ", col=(120, 100, 90), glow=(255, 210, 120), hp=1.5, spd=0.42,
          pool=("charge", "aimed", "ring", "summon"), summon=("aegis", "grunt"), summons=3),
+    dict(name="SILTOTH", col=(45, 100, 120), glow=(120, 235, 255), hp=1.4, spd=0.48,
+         pool=("spiral", "aimed", "summon", "ring"), summon=("spitter", "swarmer", "grunt"), summons=3),
 ]
 
 WEAPONS = [
@@ -394,6 +433,28 @@ THEMES = [
     dict(f1=(30, 26, 48), f2=(36, 30, 56), grid=(24, 20, 42), cap=(14, 10, 28), face=(62, 46, 100),
          mortar=(44, 30, 78), torch=(190, 110, 255), name="VOID SPIRE",
          amb=(190, 130, 255), ambtype=1, deco=(100, 70, 160), decotype=3),
+    dict(f1=(22, 32, 28), f2=(26, 38, 33), grid=(15, 23, 20), cap=(10, 16, 14), face=(42, 70, 58),
+         mortar=(30, 52, 44), torch=(120, 255, 210), name="FUNGAL DEPTHS",
+         amb=(130, 240, 200), ambtype=4, deco=(70, 190, 150), decotype=4,
+         msh=(110, 235, 215), msh2=(235, 115, 210)),
+    dict(f1=(26, 44, 58), f2=(30, 50, 64), grid=(18, 32, 42), cap=(12, 22, 30), face=(48, 86, 106),
+         mortar=(36, 66, 84), torch=(140, 220, 255), name="SUNDERED TIDE",
+         amb=(150, 225, 255), ambtype=5, deco=(60, 150, 130), decotype=5),
+    dict(f1=(34, 30, 34), f2=(40, 35, 39), grid=(24, 21, 25), cap=(18, 15, 19), face=(58, 50, 56),
+         mortar=(42, 36, 42), torch=(255, 150, 70), name="ASHEN REACH",
+         amb=(185, 150, 120), ambtype=3, deco=(120, 66, 40), decotype=2),
+    dict(f1=(28, 22, 52), f2=(34, 27, 62), grid=(22, 17, 46), cap=(15, 11, 32), face=(58, 48, 104),
+         mortar=(46, 36, 88), torch=(120, 255, 245), name="NEON DOME",
+         amb=(140, 90, 255), ambtype=6, deco=(85, 65, 190), decotype=6),
+    dict(f1=(22, 46, 62), f2=(28, 54, 72), grid=(16, 36, 50), cap=(10, 26, 38), face=(48, 96, 128),
+         mortar=(34, 74, 100), torch=(160, 240, 255), name="GLASS CAVERN",
+         amb=(150, 230, 255), ambtype=6, deco=(90, 185, 215), decotype=6),
+    dict(f1=(58, 48, 30), f2=(66, 55, 36), grid=(44, 36, 22), cap=(34, 27, 17), face=(112, 90, 50),
+         mortar=(86, 68, 38), torch=(255, 205, 80), name="GOLDEN SANCTUM",
+         amb=(255, 195, 90), ambtype=2, deco=(205, 160, 60), decotype=2),
+    dict(f1=(52, 26, 34), f2=(60, 30, 40), grid=(40, 20, 28), cap=(28, 14, 20), face=(96, 44, 58),
+         mortar=(66, 32, 44), torch=(255, 90, 120), name="MOLTEN ABYSS",
+         amb=(255, 110, 90), ambtype=2, deco=(230, 70, 60), decotype=2),
 ]
 
 
@@ -621,6 +682,7 @@ def draw_hero(c, x, y, form, aim, anim, moving, flash=False, rolling=0, weapon=0
 # ------------------------------------------------------------------- rooms
 T_FLOOR, T_WALL, T_PILLAR, T_CRATE, T_DOORC, T_DOORO, T_FACE = 0, 1, 2, 3, 4, 5, 6
 T_LAVA = 8
+T_GAS = 9
 SOLID_P = frozenset((1, 2, 3, 4, 6))
 SOLID_E = frozenset((1, 2, 3, 4, 5, 6, 8))
 BLOCK_B = frozenset((1, 2, 3, 4, 6))
@@ -665,6 +727,8 @@ class Room:
         self.chest = None       # [x, y, opened]
         self.fountain = None    # [x, y, used]
         self.portal = None
+        self.gas = []
+        self.has_gas = False
         self.npc = None
         self.shop = None
         self.has_lava = False
@@ -769,11 +833,12 @@ class Room:
 
         if self.kind == "combat":
             pat = rng.choice(["pillars", "pillars", "blocks", "lanes", "ring", "corners", "empty",
-                              "lava", "river", "cross", "arena", "checker"])
+                              "lava", "river", "cross", "arena", "checker", "islands", "serpentine",
+                              "gates", "craters", "maze"])
         elif self.kind == "boss":
-            pat = rng.choice(["corners", "lava", "arena"])
+            pat = rng.choice(["corners", "lava", "arena", "gates", "islands"])
         elif self.kind == "elite":
-            pat = rng.choice(["corners", "arena", "lava", "checker"])
+            pat = rng.choice(["corners", "arena", "lava", "checker", "craters", "gates"])
         else:
             pat = "empty"
         if pat == "pillars":
@@ -836,6 +901,45 @@ class Room:
             for xx in range(4, RW - 4, 3):
                 for yy in range(4, RH - 3, 3):
                     put(xx, yy, 1, 1, T_PILLAR)
+        elif pat == "islands":
+            for _ in range(rng.randint(4, 6)):
+                put(rng.randint(3, RW - 7), rng.randint(4, RH - 6), 2, 2, T_PILLAR)
+            for _ in range(2):
+                put(rng.randint(4, RW - 5), rng.randint(4, RH - 5), 1, 1, T_GAS)
+        elif pat == "serpentine":
+            for xx in range(4, 16):
+                put(xx, 5, 1, 1, T_PILLAR)
+            for xx in range(14, RW - 4):
+                put(xx, 10, 1, 1, T_PILLAR)
+            put(8, 8, 1, 1, T_GAS)
+            put(RW - 9, 8, 1, 1, T_GAS)
+        elif pat == "gates":
+            for yy in range(4, 13):
+                if not (7 <= yy <= 8):
+                    put(9, yy, 1, 1, T_PILLAR)
+                if not (8 <= yy <= 9):
+                    put(RW - 10, yy, 1, 1, T_PILLAR)
+            put(CX - 4, 5, 1, 1, T_GAS)
+            put(CX + 4, 11, 1, 1, T_GAS)
+        elif pat == "craters":
+            put(5, 4, 4, 3, T_LAVA)
+            put(RW - 9, 10, 4, 3, T_LAVA)
+            put(CX - 4, CY - 4, 2, 2, T_PILLAR)
+            put(CX + 3, CY + 3, 2, 2, T_PILLAR)
+            for _ in range(2):
+                put(rng.randint(3, RW - 5), rng.randint(4, RH - 5), 1, 1, T_GAS)
+        elif pat == "maze":
+            for xx in range(5, 18, 4):
+                if rng.random() < 0.85:
+                    put(xx, rng.randint(4, 7), 1, 3, T_PILLAR)
+            for yy in range(10, 14, 2):
+                if rng.random() < 0.85:
+                    put(rng.randint(13, RW - 7), yy, 3, 1, T_PILLAR)
+            for xx in range(6, RW - 4, 5):
+                if rng.random() < 0.6:
+                    put(xx, rng.randint(9, 11), 1, 1, T_PILLAR)
+            put(4, 12, 1, 1, T_GAS)
+            put(RW - 5, 5, 1, 1, T_GAS)
         if self.kind in ("combat", "boss", "elite"):
             for _ in range(rng.randint(2, 5)):
                 put(rng.randint(2, RW - 3), rng.randint(3, RH - 3), 1, 1, T_CRATE)
@@ -847,13 +951,15 @@ class Room:
             x, y = dq.popleft()
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 nx, ny = x + dx, y + dy
-                if (nx, ny) not in seen and 0 <= nx < RW and 0 <= ny < RH and self.t[ny][nx] in (T_FLOOR, T_DOORO, T_DOORC):
+                if (nx, ny) not in seen and 0 <= nx < RW and 0 <= ny < RH and self.t[ny][nx] in (T_FLOOR, T_DOORO, T_DOORC, T_GAS):
                     seen.add((nx, ny))
                     dq.append((nx, ny))
         for (x, y) in self.free_tiles():
             if (x, y) not in seen:
                 self.t[y][x] = T_PILLAR
         self.has_lava = any(T_LAVA in row for row in self.t)
+        self.gas = [(x, y) for y in range(RH) for x in range(RW) if self.t[y][x] == T_GAS]
+        self.has_gas = bool(self.gas)
         # torches on the north wall face
         for x in range(4, RW - 3, 6):
             if abs(x - CX) > 2:
@@ -892,9 +998,9 @@ class Room:
                     elif h % 13 == 0:
                         pygame.draw.rect(bg, th["grid"], (px + 5, py + 6, 2, 2))
                         pygame.draw.rect(bg, th["grid"], (px + 11, py + 10, 1, 1))
-                    if h % 29 == 0:
-                        dc = th.get("deco", (80, 80, 100))
-                        dt = th.get("decotype", 0)
+                    dc = th.get("deco", (80, 80, 100))
+                    dt = th.get("decotype", 0)
+                    if (h % 29 == 0) or (dt in (4, 5, 6) and h % 11 == 0):
                         if dt == 0:
                             pygame.draw.line(bg, dc, (px + 4 + h % 5, py + 5), (px + 8 + h % 4, py + 9), 1)
                             pygame.draw.line(bg, dc, (px + 8 + h % 4, py + 9), (px + 10 + h % 3, py + 6), 1)
@@ -904,6 +1010,30 @@ class Room:
                         elif dt == 2:
                             pygame.draw.line(bg, dc, (px + 3, py + 3 + h % 5), (px + 10, py + 8 + h % 4), 1)
                             pygame.draw.line(bg, shade(dc, 0.6), (px + 10, py + 8 + h % 4), (px + 12, py + 12), 1)
+                        elif dt == 4:
+                            mx = px + 3 + h % 7
+                            my = py + 4 + h % 5
+                            mc = th.get("msh", (110, 235, 215)) if h % 2 else th.get("msh2", (235, 115, 210))
+                            pygame.draw.rect(bg, (26, 48, 40), (mx, my + 2, 1, 3))
+                            pygame.draw.rect(bg, shade(mc, 0.75), (mx - 2, my - 1, 5, 3))
+                            pygame.draw.rect(bg, mc, (mx - 2, my - 1, 5, 1))
+                            pygame.draw.rect(bg, shade(mc, 1.7), (mx, my, 1, 1))
+                        elif dt == 5:
+                            kx = px + 2 + h % 9
+                            kl = 5 + h % 8
+                            pygame.draw.line(bg, shade(dc, 0.6), (kx, py + T - 2), (kx + 2, py + T - 2 - kl // 2), 1)
+                            pygame.draw.line(bg, shade(dc, 1.15), (kx + 1, py + T - 2), (kx + 3, py + T - 2 - kl), 1)
+                            if h % 5 == 0:
+                                pygame.draw.rect(bg, shade(dc, 2.0), (kx + 2, py + T - 4 - kl, 2, 2))
+                        elif dt == 6:
+                            nx_ = px + 2 + h % 8
+                            ny_ = py + 3 + h % 9
+                            pygame.draw.rect(bg, shade(dc, 0.55), (nx_, ny_, 4, 1))
+                            pygame.draw.rect(bg, shade(dc, 0.55), (nx_ + 4, ny_, 1, 3))
+                            pygame.draw.rect(bg, dc, (nx_ + 4, ny_ + 3, 3, 1))
+                            pygame.draw.rect(bg, shade(dc, 0.55), (nx_ + 7, ny_ + 4, 3, 1))
+                            if h % 3 == 0:
+                                pygame.draw.rect(bg, shade(dc, 2.4), (nx_ + 4, ny_ + 4, 2, 2))
                         else:
                             pygame.draw.line(bg, dc, (px + 4 + h % 4, py + 4 + h % 5), (px + 10, py + 8 + h % 3), 1)
                             pygame.draw.line(bg, dc, (px + 10, py + 8 + h % 3), (px + 5 + h % 4, py + 11), 1)
@@ -1020,6 +1150,10 @@ class Player:
         self.fire_mult = 1.0
         self.pierce = 0
         self.crit = 0.05
+        self.magnet = 0
+        self.forge = 0
+        self.buff = None
+        self.buff_t = 0
         self.inv = self.fire_cd = self.sp_cd = self.roll = self.roll_cd = self.morph_cd = self.flash = 0
         self.roll_dx = self.roll_dy = 0.0
         self.dash = 0
@@ -1031,6 +1165,9 @@ class Player:
         self.moving = False
         self.flip = 0
         self.trail = []
+
+    def eff_dmg(self):
+        return self.dmg_mult * (1.25 if self.buff == "SURGE" else 1.0)
 
     def update(self, g, keys):
         f = FORMS[self.form]
@@ -1051,6 +1188,12 @@ class Player:
             self.shield_t -= 1
         elif self.shield < self.max_shield:
             self.shield = min(self.max_shield, self.shield + 0.14)
+        if self.buff_t > 0:
+            self.buff_t -= 1
+            if self.buff_t <= 0:
+                self.buff = None
+            elif self.buff == "BULWARK":
+                self.shield = min(self.max_shield, self.shield + 0.5)
 
         mx = (1 if keys[pygame.K_d] else 0) - (1 if keys[pygame.K_a] else 0)
         my = (1 if keys[pygame.K_s] else 0) - (1 if keys[pygame.K_w] else 0)
@@ -1079,11 +1222,11 @@ class Player:
             for e in g.room.enemies:
                 if not e.dead and id(e) not in self.dash_hit and math.hypot(e.x - self.x, e.y - self.y) < e.rad + 8:
                     self.dash_hit.add(id(e))
-                    e.hurt(g, 26 * self.dmg_mult, self.aim_lock, 4, 20)
+                    e.hurt(g, 26 * self.eff_dmg(), self.aim_lock, 4, 20)
                     g.shake = max(g.shake, 4)
             g.burst(self.x, self.y, f["accent"], 2, 0.8, 14, 2, 0)
         else:
-            spd = f["speed"] * self.speed_mult
+            spd = f["speed"] * self.speed_mult * (1.3 if self.buff == "SWIFT" else 1.0)
             self.vx += (mx * spd - self.vx) * 0.3
             self.vy += (my * spd - self.vy) * 0.3
             vx, vy = self.vx, self.vy
@@ -1105,7 +1248,7 @@ class Player:
         if firing and self.fire_cd <= 0 and self.roll <= 0 and self.dash <= 0:
             self.shoot(g)
             base_cd = WEAPONS[self.weapon]["cd"] if self.form == 0 else f["fire_cd"]
-            self.fire_cd = max(2, int(base_cd * self.fire_mult))
+            self.fire_cd = max(2, int(base_cd * self.fire_mult * (0.7 if self.buff == "FRENZY" else 1.0)))
 
         # doors / room edges
         tx, ty = int(self.x // T), int(self.y // T)
@@ -1200,13 +1343,14 @@ class Player:
     def shoot(self, g):
         f = FORMS[self.form]
         a = self.aim
-        d = self.dmg_mult
+        d = self.eff_dmg()
         acc = f["accent"]
         mx_, my_ = self.x + math.cos(a) * 8, self.y + math.sin(a) * 8 - 1
         crit = random.random() < self.crit
         cm = 2.0 if crit else 1.0
         if self.form == 0:
             w = self.weapon
+            d *= 1 + 0.2 * getattr(self, "forge", 0)
             wg = WEAPONS[w]["glow"]
             if w == 0:
                 g.fire_bullet(mx_, my_, a + random.uniform(-0.03, 0.03), 4.8, 9 * d * cm, "p", acc, 2, 60,
@@ -1367,6 +1511,12 @@ ETYPES = {
     "swarmer": dict(hp=8, spd=1.25, hw=3, rad=4, val=40, touch=4, cost=1.8),
     "sniper":  dict(hp=22, spd=0.45, hw=4, rad=6, val=170, touch=0, cost=2.5),
     "brute":   dict(hp=120, spd=0.42, hw=7, rad=10, val=320, touch=13, cost=4.5),
+    "wraith":  dict(hp=64, spd=0.55, hw=4, rad=9, val=260, touch=0, cost=3.5),
+    "spitter": dict(hp=46, spd=0.5, hw=5, rad=8, val=240, touch=4, cost=2.8),
+    "warden":  dict(hp=96, spd=0.0, hw=7, rad=12, val=340, touch=0, cost=4.0),
+    "hex":     dict(hp=58, spd=0.30, hw=7, rad=12, val=300, touch=6, cost=3.8),
+    "gargoyle": dict(hp=54, spd=2.25, hw=8, rad=11, val=320, touch=13, cost=3.6),
+    "bomber":  dict(hp=34, spd=1.15, hw=4, rad=6, val=140, touch=16, cost=2.2),
     "boss":    dict(hp=650, spd=0.5, hw=10, rad=14, val=3000, touch=14, cost=0),
 }
 DIRS8 = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -1424,6 +1574,7 @@ class Enemy:
         self.phase = 1
         self.last = ""
         self.pat = 0.0
+        self.wbase = 0.0
         self.block_fx = 0
         self.dash_v = (0.0, 0.0)
 
@@ -1436,6 +1587,9 @@ class Enemy:
 
     def hurt(self, g, dmg, dirang=None, kb=0.0, stun=0, burn=False, freeze=0, crit=False):
         if self.dead or self.spawn_t > 0 or self.inv_t > 0:
+            return
+        if self.kind == "wraith" and self.state == "phase":
+            self.inv_t = 0
             return
         blocked = False
         if self.kind == "aegis" and dirang is not None and abs(angdiff(self.face, dirang + math.pi)) < 1.0 and self.frozen <= 0:
@@ -1451,7 +1605,8 @@ class Enemy:
         self.hp -= dmg
         self.flash = 5
         if dirang is not None and kb:
-            w = {"boss": 0.06, "aegis": 0.5, "spire": 0.0, "brute": 0.3, "sniper": 0.8}.get(self.kind, 1.0)
+            w = {"boss": 0.06, "aegis": 0.5, "spire": 0.0, "brute": 0.3, "sniper": 0.8,
+                "warden": 0.0, "wraith": 0.8, "spitter": 1.0}.get(self.kind, 1.0)
             self.kx += math.cos(dirang) * kb * w * (0.3 if blocked else 1.0)
             self.ky += math.sin(dirang) * kb * w * (0.3 if blocked else 1.0)
         if self.kind != "boss" and not blocked:
@@ -1487,6 +1642,8 @@ class Enemy:
         sfx("die" if self.kind != "boss" else "boom")
         if silent:
             return
+        if self.kind == "bomber":
+            g.explode(self.x, self.y, 52, 14 * self.dscale)
         g.score += int(self.val * g.mult())
         p = g.nearest_player(self.x, self.y)
         if p.leech:
@@ -1617,7 +1774,7 @@ class Enemy:
                 self.face = tgt
         getattr(self, "ai_" + self.kind)(g, p, room, dx, dy, dist)
         if self.touch > 0 and self.touch_cd == 0 and dist < self.rad + 5 and self.state not in ("recover",):
-            mult = 1.5 if self.state == "dash" else 1.0
+            mult = 1.5 if self.state in ("dash", "charge") else 1.0
             if p.hurt(g, self.touch * self.dscale * mult, self.x, self.y):
                 self.touch_cd = 50
 
@@ -1736,6 +1893,28 @@ class Enemy:
             if self.st >= 42:
                 g.explode(self.x, self.y, 34, 20 * self.dscale)
                 self.die(g, silent=True)
+
+    def ai_bomber(self, g, p, room, dx, dy, dist):
+        if self.state == "move":
+            vx, vy = self.path_vec(g)
+            self.walk(g, vx * self.speed, vy * self.speed)
+            if dist < 150 and self.atk_cd == 0:
+                self.state, self.st = "wind", 0
+                sfx("alert")
+        elif self.state == "wind":
+            self.st += 1
+            self.walk(g, 0, 0)
+            self.lock = self.predict(p, 1.7)
+            if self.st >= 20:
+                self.state, self.st = "dash", 0
+        else:
+            self.st += 1
+            vx, vy = math.cos(self.lock), math.sin(self.lock)
+            self.walk(g, vx * self.speed * 4.2, vy * self.speed * 4.2)
+            g.burst(self.x, self.y, (255, 170, 60), 1, 1.2, 16, 1, 0)
+            if self.st >= 14:
+                self.state = "move"
+                self.atk_cd = int(150 * self.cdscale)
 
     def ai_spire(self, g, p, room, dx, dy, dist):
         self.st += 1
@@ -1865,6 +2044,182 @@ class Enemy:
             if self.st > 36:
                 self.state = "move"
                 self.atk_cd = int(random.randint(50, 90) * self.cdscale)
+
+    def ai_wraith(self, g, p, room, dx, dy, dist):
+        los = room.los(self.x, self.y, p.x, p.y)
+        if self.state == "move":
+            if dist < 95:
+                vx, vy = self.away_vec(g)
+                sp = self.speed * 1.15
+            elif dist > 150 or not los:
+                vx, vy = self.path_vec(g)
+                sp = self.speed
+            else:
+                a = self.face + math.pi / 2 * self.strafe
+                vx, vy = math.cos(a), math.sin(a)
+                sp = self.speed * 0.9
+                if room.box_hits(self.x + vx * 12, self.y + vy * 12, self.hw, self.hh, True) or self.t % 100 == 0:
+                    self.strafe *= -1
+            self.walk(g, vx * sp, vy * sp)
+            if self.atk_cd == 0 and dist < 240:
+                self.state, self.st = "phase", 0
+        elif self.state == "phase":
+            self.st += 1
+            if self.st >= 16:
+                self.state, self.st = "wind", 0
+                self.lock = self.predict(p, 2.2)
+        elif self.state == "wind":
+            self.st += 1
+            if self.st < 14:
+                self.lock = self.predict(p, 2.2)
+            if self.st >= 22:
+                self.state, self.st = "cast", 0
+                self.shots = 3
+        elif self.state == "cast":
+            self.st += 1
+            if self.st % 8 == 2 and self.shots > 0:
+                g.enemy_soul(self, self.lock + random.uniform(-0.3, 0.3), 7)
+                sfx("zap")
+                self.shots -= 1
+            if self.shots == 0 and self.st > 26:
+                self.state, self.st = "move", 0
+                self.atk_cd = int(random.randint(130, 190) * self.cdscale)
+
+    def ai_hex(self, g, p, room, dx, dy, dist):
+        if self.state == "move":
+            a = self.face + math.pi / 2 * self.strafe
+            vx, vy = math.cos(a), math.sin(a)
+            if room.box_hits(self.x + vx * 12, self.y + vy * 12, self.hw, self.hh, True) or self.t % 130 == 0:
+                self.strafe *= -1
+            self.walk(g, vx * self.speed, vy * self.speed)
+            if self.atk_cd == 0 and dist < 210:
+                self.state, self.st = "wind", 0
+                sfx("alert")
+        elif self.state == "wind":
+            self.st += 1
+            if self.st >= 34:
+                base = self.predict(p, 1.3)
+                for i in range(5):
+                    g.enemy_shot(self, base + i * math.pi * 2 / 5, 2.1, 7, (140, 225, 255))
+                g.burst(self.x, self.y, (150, 230, 255), 6, 1.6, 18, 1, 0)
+                sfx("zap")
+                self.state, self.st = "move", 0
+                self.atk_cd = int(random.randint(150, 215) * self.cdscale)
+
+    def ai_gargoyle(self, g, p, room, dx, dy, dist):
+        if self.state == "move":
+            vx, vy = self.path_vec(g)
+            sp = self.speed if dist > 70 else self.speed * 0.65
+            self.walk(g, vx * sp, vy * sp)
+            if self.atk_cd == 0 and 80 < dist < 250:
+                self.state, self.st = "wind", 0
+        elif self.state == "wind":
+            self.st += 1
+            if self.st < 18:
+                self.lock = self.predict(p, 1.8)
+            if self.st >= 26:
+                self.dash_v = (math.cos(self.lock) * 6.8, math.sin(self.lock) * 6.8)
+                self.state, self.st = "charge", 0
+                sfx("alert")
+        elif self.state == "charge":
+            self.st += 1
+            nx, ny = self.x + self.dash_v[0], self.y + self.dash_v[1]
+            hit_wall = room.box_hits(nx, self.y, self.hw, self.hh, True) or room.box_hits(self.x, ny, self.hw, self.hh, True)
+            if not hit_wall:
+                self.x, self.y = nx, ny
+                g.burst(self.x, self.y, (255, 150, 90), 2, 0.8, 10, 1, 0)
+            if hit_wall or self.st >= 19:
+                self.state, self.st = "move", 0
+                self.atk_cd = int(random.randint(80, 130) * self.cdscale)
+
+    def ai_spitter(self, g, p, room, dx, dy, dist):
+        los = room.los(self.x, self.y, p.x, p.y)
+        if self.state == "move":
+            if dist < 90:
+                vx, vy = self.away_vec(g)
+                sp = self.speed * 1.2
+            elif dist > 140 or not los:
+                vx, vy = self.path_vec(g)
+                sp = self.speed
+            else:
+                a = self.face + math.pi / 2 * self.strafe
+                vx, vy = math.cos(a), math.sin(a)
+                sp = self.speed * 0.7
+                if room.box_hits(self.x + vx * 10, self.y + vy * 10, self.hw, self.hh, True) or self.t % 110 == 0:
+                    self.strafe *= -1
+            self.walk(g, vx * sp, vy * sp)
+            if self.atk_cd == 0 and los and dist < 200:
+                self.state, self.st = "wind", 0
+                sfx("alert")
+        elif self.state == "wind":
+            self.st += 1
+            if self.st < 18:
+                self.lock = self.predict(p, 2.6)
+            if self.st >= 26:
+                self.state, self.st = "cast", 0
+                self.shots = 2 + (1 if self.elite else 0) + (1 if self.floor >= 6 else 0)
+        elif self.state == "cast":
+            self.st += 1
+            if self.st % 10 == 4 and self.shots > 0:
+                tx_ = p.x + p.vx * 22
+                ty_ = p.y + p.vy * 22
+                g.enemy_arc(self, math.atan2(ty_ - self.y, tx_ - self.x), 9)
+                sfx("zap")
+                self.shots -= 1
+            if self.shots == 0 and self.st > 34:
+                self.state, self.st = "move", 0
+                self.atk_cd = int(random.randint(90, 140) * self.cdscale)
+
+    def warden_beam(self):
+        if self.state == "sweep":
+            return self.lock, True
+        if self.state == "idle":
+            return self.face + 0.85 * math.sin(self.st * 0.045), False
+        return self.lock, False
+
+    def ai_warden(self, g, p, room, dx, dy, dist):
+        if self.state in ("move", ""):
+            self.state, self.st = "idle", 0
+        if self.state == "idle":
+            self.st += 1
+            if self.st >= 70:
+                if random.random() < 0.34:
+                    self.state, self.st = "radial", 0
+                else:
+                    self.state, self.st = "sweep", 0
+        elif self.state == "sweep":
+            self.st += 1
+            if self.st == 2:
+                self.wbase = self.predict(p, 1.6)
+                g.fx.append(dict(t="flash", x=self.x, y=self.y, r=26, life=8, max=8, col=(150, 230, 255)))
+                sfx("alert")
+            self.lock = self.wbase + self.strafe * min(math.pi * 0.8, max(0, self.st - 2) * math.pi * 0.8 / 64)
+            if self.st % 12 == 6:
+                bx, by = math.cos(self.lock), math.sin(self.lock)
+                for q in g.alive_players():
+                    rx, ry = q.x - self.x, q.y - self.y
+                    if 6 < rx * bx + ry * by < 260 and abs(rx * by - ry * bx) < 8:
+                        q.hurt(g, 8 * self.dscale, self.x, self.y)
+            if self.st > 66:
+                self.state, self.st = "recover", 0
+        elif self.state == "radial":
+            self.st += 1
+            if self.st == 12:
+                n = 10
+                for i in range(n):
+                    g.enemy_shot(self, self.pat + i * 2 * math.pi / n, 1.35, 6)
+                self.pat += 0.25
+                sfx("zap")
+            if self.st % 8 == 4 and self.st < 84:
+                for k_ in (0, math.pi):
+                    g.enemy_shot(self, self.pat + k_, 1.15, 6)
+                self.pat += 0.5
+            if self.st > 90:
+                self.state, self.st = "recover", 0
+        elif self.state == "recover":
+            self.st += 1
+            if self.st > 40:
+                self.state, self.st = "idle", 0
 
     def ai_boss(self, g, p, room, dx, dy, dist):
         hpf = self.hp / self.max_hp
@@ -2057,6 +2412,23 @@ class Enemy:
                 rr = int(34 * min(1.0, self.st / 42))
                 pygame.draw.circle(c, (255, 70, 50), (X, Y), 34, 1)
                 pygame.draw.circle(c, (255, 120, 60), (X, Y), max(2, rr), 1)
+        elif k == "bomber":
+            shadow(c, X, Y + 6, 0.9)
+            charging = self.state == "dash"
+            body = (255, 200, 90) if charging else ((255, 120, 60) if (self.state == "wind" and t % 6 < 3) else (200, 70, 60))
+            for s_ in (-1, 1):
+                line_o(c, C((150, 60, 50)), (X + s_ * 4, Y - 2), (X + s_ * 8, Y - 6 - (2 if charging else 0)), 2)
+            circ_o(c, C(body), X, Y, 6)
+            circ_o(c, C(shade(body, 0.6)), X, Y + 2, 3)
+            pygame.draw.rect(c, (255, 240, 180) if charging else (255, 255, 220), (X - 3 + int(cs * 1.5), Y - 2, 6, 1))
+            pygame.draw.rect(c, (255, 90, 60), (X - 3 + int(cs * 1.5), Y, 6, 1))
+            line_o(c, C((255, 190, 80)), (X + 1, Y - 6), (X + 2, Y - 9), 1)
+            glow(c, X + 2, Y - 9, 5 + (2 if charging else 0), (255, 220, 90), 230)
+            if charging:
+                pygame.draw.circle(c, (255, 160, 60), (X - int(cs * 5), Y - int(sn * 5)), 7, 1)
+            if self.state == "wind":
+                rr = int(46 * min(1.0, self.st / 20))
+                pygame.draw.line(c, (255, 140, 60), (X, Y), (X + int(math.cos(self.lock) * rr), Y + int(math.sin(self.lock) * rr)), 1)
         elif k == "spire":
             shadow(c, X, Y + 8, 1.4)
             pygame.draw.ellipse(c, C((45, 45, 65)), (X - 10, Y + 4, 20, 5))
@@ -2141,6 +2513,112 @@ class Enemy:
             if wind:
                 pygame.draw.circle(c, (255, 90, 60), (X, Y), 44, 1)
                 pygame.draw.circle(c, (255, 160, 90), (X, Y), max(2, int(44 * min(1.0, self.st / 34))), 1)
+        elif k == "wraith":
+            phasing = self.state == "phase"
+            bob = math.sin(t * 0.12 + self.flank * 9) * 2
+            Y2 = Y + int(bob)
+            for i in range(3):
+                wx_ = X - int(cs * (4 + i * 4))
+                wy_ = Y2 + 4 + int(sn * (4 + i * 4))
+                glow(c, wx_, wy_, 5, (160, 120, 255), 80 - i * 22)
+            if phasing:
+                glow(c, X, Y2 - 2, 10, (170, 130, 255), 55)
+                pygame.draw.circle(c, ci((120 * (0.5 + 0.5 * math.sin(t * 0.3)), 100 * (0.5 + 0.5 * math.sin(t * 0.3)), 200 * (0.5 + 0.5 * math.sin(t * 0.3)))), (X, Y2 - 2), 6, 1)
+                if t % 6 < 3:
+                    pygame.draw.rect(c, (230, 215, 255), (X - 2, Y2 - 4, 2, 2))
+                    pygame.draw.rect(c, (230, 215, 255), (X + 1, Y2 - 4, 2, 2))
+            else:
+                pygame.draw.polygon(c, C((110, 80, 190)), [(X, Y2 - 8), (X + 5, Y2 + 1), (X + 3, Y2 + 6), (X, Y2 + 4), (X - 3, Y2 + 6), (X - 5, Y2 + 1)])
+                pygame.draw.polygon(c, C((150, 120, 235)), [(X, Y2 - 7), (X + 3, Y2), (X, Y2 + 3), (X - 3, Y2)])
+                pygame.draw.rect(c, (230, 240, 255), (X - 2 + int(cs * 1.2), Y2 - 4, 1, 2))
+                pygame.draw.rect(c, (230, 240, 255), (X + 1 + int(cs * 1.2), Y2 - 4, 1, 2))
+                glow(c, X, Y2 - 2, 9, (170, 130, 255), 130)
+                if self.state == "wind":
+                    pygame.draw.line(c, (200, 160, 255), (X, Y2), (X + int(math.cos(self.lock) * 60), Y2 + int(math.sin(self.lock) * 60)), 1)
+                if self.state == "cast":
+                    pygame.draw.circle(c, (210, 180, 255), (X, Y2 - 6), max(2, 3 + self.st % 8), 1)
+        elif k == "spitter":
+            shadow(c, X, Y + 6, 1.2)
+            w = self.state == "wind"
+            sac = 4 + (2 if w else (1 if (t // 8) % 2 else 0))
+            bodyc = C((140, 210, 90) if (w and t % 4 < 2) else (90, 160, 70))
+            rect_o(c, C((60, 110, 55)), X - 4, Y + 2, 9, 4)
+            pygame.draw.ellipse(c, bodyc, (X - 6, Y - 5, 12, 10))
+            pygame.draw.ellipse(c, C((120, 200, 90)), (X - 3, Y - 8, 6, 5))
+            pygame.draw.circle(c, C((190, 240, 100)), (X, Y - 1), sac)
+            glow(c, X, Y - 1, sac + 4, (160, 255, 90), 150 if w else 80)
+            pygame.draw.polygon(c, C((70, 120, 60)),
+                               [(X + int(cs * 6) - 2, Y + int(sn * 6) + 2),
+                                (X + int(cs * 10), Y + int(sn * 10)),
+                                (X + int(cs * 6) + 2, Y + int(sn * 6) + 4)])
+            for s_ in (-1, 1):
+                line_o(c, C((50, 95, 45)), (X + s_ * 5, Y + 3), (X + s_ * 8, Y + 6 - mv), 1)
+            pygame.draw.rect(c, (240, 255, 200), (X - 2, Y - 4 + int(cs), 4, 1))
+            if w:
+                pygame.draw.circle(c, (200, 255, 120), (X, Y), max(3, int(10 + self.st * 0.4)), 1)
+        elif k == "warden":
+            shadow(c, X, Y + 7, 1.5)
+            pygame.draw.polygon(c, C((60, 70, 90)),
+                                [(X - 9, Y + 6), (X - 5, Y + 2), (X + 5, Y + 2), (X + 9, Y + 6), (X + 5, Y + 8), (X - 5, Y + 8)])
+            pygame.draw.ellipse(c, C((85, 95, 120)), (X - 7, Y - 5, 14, 11))
+            ba, active = self.warden_beam()
+            hx, hy = X + math.cos(ba) * 5, Y - 4 + math.sin(ba) * 5
+            pygame.draw.circle(c, C((120, 135, 165)), (int(hx), int(hy)), 4)
+            for s_ in (-0.5, 0.0, 0.5):
+                a_ = ba + s_
+                pygame.draw.circle(c, C((160, 175, 205)), (int(X + math.cos(a_) * 9), int(Y - 4 + math.sin(a_) * 9)), 2)
+            if active:
+                bx2, by2 = X + math.cos(ba) * 260, Y - 4 + math.sin(ba) * 260
+                glow(c, X, Y - 4, 24, (140, 230, 255), 90)
+                pygame.draw.line(c, (90, 190, 240), (int(hx), int(hy)), (int(bx2), int(by2)), 3)
+                pygame.draw.line(c, (235, 250, 255), (int(hx), int(hy)), (int(bx2), int(by2)), 1)
+                if self.st % 6 < 3:
+                    fx_ = int(hx + math.cos(ba + 1.5708) * 4)
+                    fy_ = int(hy + math.sin(ba + 1.5708) * 4)
+                    pygame.draw.circle(c, (200, 245, 255), (fx_, fy_), 2)
+            else:
+                glow(c, X, Y - 4, 12, (110, 200, 255), 60)
+                pygame.draw.line(c, ci((70, 150, 200)), (int(hx), int(hy)),
+                                 (int(X + math.cos(ba) * 120), int(Y - 4 + math.sin(ba) * 120)), 1)
+        elif k == "hex":
+            shadow(c, X, Y + 6, 1.1)
+            rot = t * 0.05 * self.strafe
+            pts = [(X + int(math.cos(rot + i * math.pi / 3) * 9), Y + int(math.sin(rot + i * math.pi / 3) * 9)) for i in range(6)]
+            w2 = self.state == "wind"
+            pygame.draw.polygon(c, C((34, 52, 92)), pts)
+            pygame.draw.polygon(c, C((90, 150, 235)), pts, 2)
+            for i in range(6):
+                pygame.draw.line(c, C((60, 100, 170)), pts[i], pts[(i + 1) % 6], 1)
+            core = 4 + (2 if w2 else 0) + (1 if t % 20 < 10 else 0)
+            circ_o(c, C((220, 240, 255)), X, Y, core)
+            glow(c, X, Y, 14, (140, 225, 255), 170 if w2 else 80)
+            if w2:
+                ring = max(2, int(14 - self.st * 0.35))
+                pygame.draw.circle(c, (170, 235, 255), (X, Y), ring, 1)
+                for i in range(5):
+                    aa = rot * 2 + i * math.pi * 2 / 5
+                    pygame.draw.rect(c, (240, 250, 255), (X + int(math.cos(aa) * 11) - 1, Y + int(math.sin(aa) * 11) - 1, 2, 2))
+        elif k == "gargoyle":
+            shadow(c, X, Y + 6, 1.3)
+            wing = math.sin(t * 0.35) * 3
+            charging = self.state == "charge"
+            for s_ in (-1, 1):
+                pygame.draw.polygon(c, C((120, 60, 50) if charging else (80, 45, 45)),
+                                    [(X + s_ * 4, Y - 3), (X + s_ * (10 + wing), Y - 8 - wing), (X + s_ * (9 + wing), Y - 2 - wing // 2)])
+                pygame.draw.polygon(c, C((160, 85, 65) if charging else (110, 62, 52)),
+                                    [(X + s_ * 4, Y - 3), (X + s_ * (7 + wing), Y - 6 - wing // 2), (X + s_ * 5, Y - 1)])
+            pygame.draw.ellipse(c, C((140, 75, 55)), (X - 4, Y - 5, 9, 10))
+            pygame.draw.ellipse(c, C((185, 110, 80)), (X - 3, Y - 4, 7, 7))
+            pygame.draw.polygon(c, C((200, 140, 90)), [(X - 2, Y + 4), (X, Y + 7), (X + 2, Y + 4)])
+            pygame.draw.rect(c, (255, 220, 90) if charging else (255, 120, 60), (X - 2 + int(cs), Y - 3, 1, 2))
+            pygame.draw.rect(c, (255, 220, 90) if charging else (255, 120, 60), (X + 1 + int(cs), Y - 3, 1, 2))
+            if self.state == "wind":
+                a = self.lock
+                pygame.draw.line(c, (255, 200, 80) if self.st % 6 < 3 else (255, 90, 60), (X, Y),
+                                  (X + int(math.cos(a) * 40), Y + int(math.sin(a) * 40)), 1)
+                glow(c, X, Y, 10, (255, 140, 60), 120)
+            if charging:
+                glow(c, X, Y, 16, (255, 150, 60), 150)
         else:
             self.draw_boss(c, X, Y, g, C)
         if self.elite and self.kind != "boss":
@@ -2233,6 +2711,7 @@ class Enemy:
 UPGRADES = [
     ("VITALITY", "+30 max HP and heal 40", (90, 230, 110)),
     ("POWER", "+20% damage", (255, 120, 70)),
+    ("FORGE", "Weapon Lv up: +20% weapon damage (stacks)", (255, 180, 80)),
     ("MORPH CORE", "+30 max energy, refill", (90, 200, 255)),
     ("EFFICIENCY", "Aliens drain 25% less energy, human recharge +30%", (130, 160, 255)),
     ("AGILITY", "+12% movement speed", (120, 255, 220)),
@@ -2241,7 +2720,15 @@ UPGRADES = [
     ("RAPID FIRE", "+15% fire rate", (255, 220, 90)),
     ("PIERCING", "Shots pierce one more enemy", (200, 160, 255)),
     ("CRITICAL", "+12% crit chance (double damage)", (255, 170, 60)),
+    ("MAGNET", "Pickups are pulled to you, stronger with stacks", (120, 220, 255)),
 ]
+
+BUFFS = {
+    "FRENZY": dict(col=(255, 220, 90), desc="+35% fire rate for 30s"),
+    "SURGE": dict(col=(255, 100, 80), desc="+25% damage for 30s"),
+    "SWIFT": dict(col=(120, 255, 220), desc="+30% speed for 30s"),
+    "BULWARK": dict(col=(120, 190, 255), desc="+shield and shield regen for 30s"),
+}
 
 
 class Game:
@@ -2386,9 +2873,16 @@ class Game:
                 vx_, vy_ = random.uniform(-0.06, 0.06), random.uniform(-0.28, -0.1)
             elif vt == 2:
                 vx_, vy_ = random.uniform(-0.08, 0.08), random.uniform(0.12, 0.3)
+            elif vt == 4:
+                vx_, vy_ = random.uniform(-0.09, 0.09), random.uniform(-0.14, -0.05)
+            elif vt == 5:
+                vx_, vy_ = random.uniform(-0.05, 0.05), random.uniform(-0.32, -0.16)
+            elif vt == 6:
+                vx_, vy_ = random.uniform(-0.07, 0.07), random.uniform(-0.18, -0.05)
             else:
                 vx_, vy_ = random.uniform(-0.1, 0.1), random.uniform(0.15, 0.35)
-            self.ambient.append([x_, y_, vx_, vy_, random.uniform(0, 6.28)])
+            sz = 2 if vt in (4, 5, 6) else 1
+            self.ambient.append([x_, y_, vx_, vy_, random.uniform(0, 6.28), sz])
         random.seed()
         self.room = self.rooms[(0, 0)]
         self.enter_room(None, first=True)
@@ -2541,6 +3035,57 @@ class Game:
         spd *= 1 + 0.04 * (self.floor - 1)
         self.fire_bullet(e.x + math.cos(ang) * 6, e.y + math.sin(ang) * 6, ang, spd, dmg * e.dscale, "e", col, r, 220, 0, "orb")
 
+    def enemy_soul(self, e, ang, dmg):
+        spd = 1.45 * (1 + 0.04 * (self.floor - 1))
+        self.fire_bullet(e.x + math.cos(ang) * 5, e.y + math.sin(ang) * 5, ang, spd, dmg * e.dscale, "e",
+                         (185, 130, 255), 3, 300, 0, "soul", homing=True)
+
+    def enemy_arc(self, e, ang, dmg):
+        sp = 1.9 * (1 + 0.04 * (self.floor - 1))
+        self.fire_bullet(e.x + math.cos(ang) * 8, e.y + math.sin(ang) * 8, ang, sp, dmg * e.dscale, "e",
+                         (170, 235, 90), 3, 120, 0, "acid",
+                         vx=sp * math.cos(ang) * 0.8, vy=-2.0, g=0.095)
+
+    def acid_splash(self, x, y):
+        self.burst(x, y, (150, 230, 90), 10, 1.8, 22, 2, -0.02)
+        self.fx.append(dict(t="toxin", x=x, y=y, r=24, life=320, max=320, col=(110, 220, 90)))
+        sfx("boom")
+
+    def gas_state(self, tx, ty):
+        off = ((tx * 73856093) ^ (ty * 19349663) ^ self.room.seed) & 0xFFFF
+        ph = (self.t + off) % 240
+        if ph >= 220:
+            return 2, (ph - 220) / 20
+        if ph >= 196:
+            return 1, (ph - 196) / 24
+        return 0, 0.0
+
+    def update_gas(self):
+        r = self.room
+        if r.has_gas:
+            for (tx, ty) in r.gas:
+                ph, _ = self.gas_state(tx, ty)
+                if ph == 2:
+                    cx_, cy_ = tx * T + 8, ty * T + 8
+                    for q in self.players:
+                        if q is None or q.hp <= 0 or q.inv > 0:
+                            continue
+                        if math.hypot(q.x - cx_, q.y - cy_) < 24:
+                            q.hurt(self, 9, cx_, cy_)
+                            self.burst(q.x, q.y, (255, 200, 90), 8, 1.8, 20, 2, 0.02)
+                    for e in r.enemies:
+                        if not e.dead and e.kind != "boss" and math.hypot(e.x - cx_, e.y - cy_) < 20 and e.inv_t <= 0:
+                            e.hurt(self, 5)
+                            e.inv_t = 24
+        for f_ in self.fx:
+            if f_["t"] != "toxin" or f_["life"] % 30:
+                continue
+            for q in self.players:
+                if q is None or q.hp <= 0 or q.inv > 0:
+                    continue
+                if math.hypot(q.x - f_["x"], q.y - f_["y"]) < f_["r"]:
+                    q.hurt(self, 3, f_["x"], f_["y"])
+
     def clear_enemy_bullets(self, x, y, r):
         for b in self.bullets:
             if b["owner"] == "e" and math.hypot(b["x"] - x, b["y"] - y) < r:
@@ -2550,7 +3095,7 @@ class Game:
     def aim_assist(self, x, y, aim):
         best, ba = None, 0.0
         for e in self.room.enemies:
-            if e.dead or e.spawn_t > 0:
+            if e.dead or e.spawn_t > 0 or (e.kind == "wraith" and e.state == "phase"):
                 continue
             a = math.atan2(e.y - y, e.x - x)
             d = abs(angdiff(a, aim))
@@ -2638,6 +3183,10 @@ class Game:
             if math.hypot(q.x - x, q.y - y) < r + 3:
                 q.hurt(self, dmg, x, y)
 
+    def drop_buff(self, x, y):
+        name = random.choice(list(BUFFS))
+        self.room.pickups.append(dict(x=x, y=y, vx=0, vy=0, kind="buff", buff=name, life=1000))
+
     def drop_loot(self, x, y, coins=2, small=False, elite=False):
         r = self.room
         for _ in range(coins):
@@ -2649,6 +3198,8 @@ class Game:
             r.pickups.append(dict(x=x, y=y, vx=1, vy=0.5, kind="hp", life=1200))
         elif not small and roll < 0.30:
             r.pickups.append(dict(x=x, y=y, vx=-1, vy=0.5, kind="en", life=1200))
+        if elite:
+            self.drop_buff(x, y)
 
     # ---- rooms flow
     def queue_spawn(self, kind, x, y, delay, elite):
@@ -2658,11 +3209,21 @@ class Game:
         f = self.floor
         pool = [("grunt", 3), ("gunner", 3), ("swarmer", 2)]
         if f >= 2:
-            pool += [("stalker", 2), ("boomer", 2)]
+            pool += [("stalker", 2), ("boomer", 2), ("bomber", 2)]
         if f >= 3:
             pool += [("aegis", 2), ("spire", 1), ("sniper", 2)]
         if f >= 4:
             pool += [("mender", 2), ("brute", 2)]
+        if f >= 5:
+            pool += [("spitter", 2)]
+        if f >= 6:
+            pool += [("wraith", 2), ("spitter", 1)]
+        if f >= 7:
+            pool += [("warden", 2)]
+        if f >= 10:
+            pool += [("hex", 2)]
+        if f >= 11:
+            pool += [("gargoyle", 2)]
         budget = 6 + f * 3 + idx * 1.8 + random.randint(0, 2)
         kinds = []
         guard = 0
@@ -2770,6 +3331,8 @@ class Game:
                 p.hp = min(p.max_hp, p.hp + 40)
             elif name == "POWER":
                 p.dmg_mult += 0.2
+            elif name == "FORGE":
+                p.forge = getattr(p, "forge", 0) + 1
             elif name == "MORPH CORE":
                 p.max_energy += 30
                 p.energy = p.max_energy
@@ -2790,6 +3353,8 @@ class Game:
                 p.pierce += 1
             elif name == "CRITICAL":
                 p.crit += 0.12
+            elif name == "MAGNET":
+                p.magnet = getattr(p, "magnet", 0) + 1
 
     def apply_upgrade(self, i):
         if self.state != "choose":
@@ -2924,15 +3489,40 @@ class Game:
         sfx("buy")
 
     # ---- save / load
+    def room_payload(self):
+        r = self.room
+        p = self.player
+        rms = {}
+        for kk, rm in self.rooms.items():
+            if rm.visited or rm.state != "idle":
+                rms["%d,%d" % (kk[0], kk[1])] = [rm.state, rm.wave, rm.waves_total, 1 if rm.visited else 0]
+        return dict(v=2, room=[r.gx, r.gy],
+                    vis=[[a, b] for a, b in (kk for kk, rm in self.rooms.items() if rm.visited)],
+                    rms=rms,
+                    crate=[[a, b, c] for (a, b), c in r.crate_hp.items()],
+                    chest=r.chest, fountain=r.fountain, portal=r.portal,
+                    npc=dict(r.npc) if r.npc else None,
+                    shop=r.shop,
+                    spawnq=[list(s) for s in r.spawnq],
+                    enemies=[self.net_enemy(e) for e in r.enemies],
+                    pk=[dict(x=round(k["x"], 1), y=round(k["y"], 1), vx=round(k["vx"], 2),
+                             vy=round(k["vy"], 2), kn=k["kind"], lf=k["life"], bf=k.get("buff")) for k in r.pickups],
+                    px=round(p.x, 1), py=round(p.y, 1), pform=p.form,
+                    hi=self.hi)
+
     def snapshot(self):
         p = self.player
-        return dict(version=1, hero="Shayan", floor=self.floor, floor_seed=self.floor_seed, score=int(self.score),
+        base = dict(version=1, hero="Shayan", floor=self.floor, floor_seed=self.floor_seed, score=int(self.score),
                     coins=self.coins, kills=self.kills, boss_kills=self.boss_kills, best_combo=self.best_combo,
                     player=dict(max_hp=p.max_hp, hp=p.hp, max_shield=p.max_shield, shield=p.shield,
                                 max_energy=p.max_energy, energy=p.energy, regen=p.regen, drain=p.drain,
                                 dmg_mult=p.dmg_mult, speed_mult=p.speed_mult, guard=p.guard, leech=p.leech,
-                                fire_mult=p.fire_mult, pierce=p.pierce, crit=p.crit,
+                                fire_mult=p.fire_mult, pierce=p.pierce, crit=p.crit, magnet=getattr(p, "magnet", 0),
+                                forge=getattr(p, "forge", 0), buff=getattr(p, "buff"), buff_t=getattr(p, "buff_t", 0),
                                 weapons=list(p.weapons), weapon=p.weapon))
+        if self.state in ("play", "pause", "shop"):
+            base.update(self.room_payload())
+        return base
 
     def save_game(self, auto=False, quiet=False):
         try:
@@ -2964,6 +3554,43 @@ class Game:
         except Exception:
             return None
 
+    def _restore_rooms(self, d):
+        seen = set(tuple(v) for v in d.get("vis", []))
+        for kk, rm in self.rooms.items():
+            rm.visited = kk in seen
+        for key, entry in d.get("rms", {}).items():
+            gx, gy = (int(x) for x in key.split(","))
+            rm = self.rooms.get((gx, gy))
+            if rm is None:
+                continue
+            st, wave, wt, vis = entry[0], int(entry[1]), int(entry[2]), bool(entry[3])
+            if st in ("idle", "intro", "fight", "done"):
+                rm.state, rm.wave, rm.waves_total, rm.visited = st, wave, wt, vis
+                if st in ("intro", "fight"):
+                    rm.set_doors(False)
+                elif st == "done":
+                    rm.set_doors(True)
+                rm.timer = 55 if st == "intro" else 0
+        r = self.rooms.get(tuple(d["room"]))
+        if r is None:
+            r = self.rooms[(0, 0)]
+        self.room = r
+        if r.bg is None:
+            r.bake(self.theme)
+        r.crate_hp = {(a, b): c for a, b, c in d.get("crate", [])}
+        r.chest, r.fountain, r.portal = d.get("chest"), d.get("fountain"), d.get("portal")
+        r.npc = d.get("npc")
+        r.shop = d.get("shop")
+        r.spawnq = [list(s) for s in d.get("spawnq", [])]
+        r.enemies = [self.client_enemy(e) for e in d.get("enemies", [])]
+        r.pickups = [dict(x=a["x"], y=a["y"], vx=a["vx"], vy=a["vy"], kind=a["kn"], life=a["lf"], buff=a.get("bf")) for a in d.get("pk", [])]
+        p = self.player
+        p.x, p.y = float(d.get("px", CX * T + 8)), float(d.get("py", CY * T + 8))
+        p.vx = p.vy = p.kx = p.ky = 0
+        p.form = int(d.get("pform", 0))
+        self.hi = int(d.get("hi", self.hi))
+        self.snap_camera()
+
     def load_game(self):
         try:
             with open(SAVE_FILE, encoding="utf-8") as fh:
@@ -2974,8 +3601,11 @@ class Game:
             vals = {}
             for key, cast in (("max_hp", int), ("max_shield", int), ("max_energy", int), ("regen", float),
                               ("drain", float), ("dmg_mult", float), ("speed_mult", float), ("guard", float),
-                              ("leech", int), ("fire_mult", float), ("pierce", int), ("crit", float)):
-                vals[key] = cast(pd[key])
+                              ("leech", int), ("fire_mult", float), ("pierce", int), ("crit", float),
+                              ("magnet", int), ("forge", int)):
+                vals[key] = cast(pd.get(key, 0))
+            vals["buff"] = pd.get("buff")
+            vals["buff_t"] = int(pd.get("buff_t", 0))
             hp, shield, energy = float(pd["hp"]), float(pd["shield"]), float(pd["energy"])
             weapons = [int(w) for w in pd["weapons"] if 0 <= int(w) < len(WEAPONS)] or [0]
             weapon = int(pd["weapon"])
@@ -2998,6 +3628,9 @@ class Game:
         p.energy = clamp(energy, 0, p.max_energy)
         p.weapons, p.weapon = weapons, weapon
         self.gen_floor()
+        if d.get("v") == 2:
+            self._restore_rooms(d)
+            self.show_banner("RESUMED  -  FLOOR %d" % floor)
         self.menu_msg = ""
         self.state = "play"
         self.toast_txt = "GAME LOADED  -  FLOOR %d" % floor
@@ -3028,6 +3661,12 @@ class Game:
         elif k == pygame.K_f:
             self.interact()
 
+    def adjust_volume(self, delta):
+        global VOL
+        set_volume(VOL + delta)
+        self.toast_txt = "SOUND %d%%" % int(round(VOL * 100))
+        self.toast_t = 60
+
     def remote_keydown(self, i, k, ks):
         p = self.players[i]
         if self.state == "choose" and k in (pygame.K_1, pygame.K_2, pygame.K_3):
@@ -3053,6 +3692,10 @@ class Game:
                     self.start_host()
                 elif k == pygame.K_j:
                     self.start_join()
+                elif k in (pygame.K_EQUALS, pygame.K_PLUS):
+                    self.adjust_volume(0.1)
+                elif k == pygame.K_MINUS:
+                    self.adjust_volume(-0.1)
                 elif k == pygame.K_ESCAPE:
                     pygame.quit()
                     sys.exit()
@@ -3067,6 +3710,10 @@ class Game:
                 elif k == pygame.K_F5:
                     if self.mode == "solo":
                         self.save_game()
+                elif k == pygame.K_e:
+                    if self.mode == "solo":
+                        self.save_game()
+                    self.state = "menu"
                 else:
                     self.key_action(p, k, KState(self.pressed))
             elif self.state == "pause":
@@ -3081,6 +3728,10 @@ class Game:
                     if self.mode == "solo":
                         self.save_game()
                     self.state = "menu"
+                elif k in (pygame.K_EQUALS, pygame.K_PLUS):
+                    self.adjust_volume(0.1)
+                elif k == pygame.K_MINUS:
+                    self.adjust_volume(-0.1)
             elif self.state == "shop":
                 if self.mode == "client":
                     return
@@ -3114,8 +3765,10 @@ class Game:
                     self._join_set(self._join_cur()[:-1])
                 elif k == pygame.K_RETURN:
                     self.join_connect()
-                elif ev.unicode and ev.unicode.isprintable():
-                    self._join_set(self._join_cur() + ev.unicode, 48)
+                else:
+                    u = getattr(ev, "unicode", None)
+                    if u and u.isprintable():
+                        self._join_set(self._join_cur() + u, 48)
         elif ev.type == pygame.KEYUP:
             self.pressed.discard(ev.key)
         elif ev.type == pygame.ACTIVEEVENT:
@@ -3316,7 +3969,8 @@ class Game:
                     # extra stats so clients see correct morph speed / damage / upgrades
                     dmg=round(q.dmg_mult, 3), spd=round(q.speed_mult, 3),
                     grd=round(q.guard, 3), prc=q.pierce, crt=round(q.crit, 3),
-                    fmul=round(q.fire_mult, 3), lch=q.leech,
+                    fmul=round(q.fire_mult, 3), lch=q.leech, mag=getattr(q, "magnet", 0),
+                    fg=getattr(q, "forge", 0), bf=q.buff, bft=int(q.buff_t),
                     trail=[(round(a, 1), round(b, 1)) for a, b in q.trail])
 
     def net_bullet(self, b):
@@ -3344,7 +3998,7 @@ class Game:
                     en=[self.net_enemy(e) for e in r.enemies],
                     sp=[list(s) for s in r.spawnq],
                     pk=[dict(x=round(k["x"], 1), y=round(k["y"], 1), vx=round(k["vx"], 2),
-                             vy=round(k["vy"], 2), kn=k["kind"], lf=k["life"]) for k in r.pickups],
+                             vy=round(k["vy"], 2), kn=k["kind"], lf=k["life"], bf=k.get("buff")) for k in r.pickups],
                     pl=[self.net_player(q) for q in self.players if q is not None],
                     bl=[self.net_bullet(b) for b in self.bullets],
                     parts=[[p[0], p[1], p[2], p[3], p[4], p[5], tuple(p[6]), p[7], p[8]] for p in self.parts[-60:]],
@@ -3387,7 +4041,10 @@ class Game:
         if r.bg is None:
             r.bake(self.theme)
         r.state, r.wave, r.waves_total = d["rs"], d["wave"], d["wt"]
-        r.set_doors(d["rs"] in ("fight", "done"))
+        if d["rs"] in ("intro", "fight"):
+            r.set_doors(False)
+        elif d["rs"] == "done":
+            r.set_doors(True)
         r.crate_hp = {(a, b): c for a, b, c in d["crate"]}
         r.chest, r.fountain, r.portal = d["chest"], d["fountain"], d["portal"]
         r.npc = d["npc"]
@@ -3437,6 +4094,10 @@ class Game:
                 q.fire_mult = a["fmul"]
             if "lch" in a:
                 q.leech = a["lch"]
+            if "mag" in a:
+                q.magnet = a["mag"]
+            if "fg" in a:
+                q.forge, q.buff, q.buff_t = a.get("fg", 0), a.get("bf"), a.get("bft", 0)
             q.trail = [tuple(t) for t in a["trail"]]
         for i in range(1, len(self.players)):
             p = self.players[i]
@@ -3450,10 +4111,10 @@ class Game:
             if r.bg is None:
                 r.bake(self.theme)
         r.state, r.wave, r.waves_total = d["rt"], d["wave"], d.get("wt", r.waves_total)
-        r.set_doors(d["rt"] in ("fight", "done"))
+        r.set_doors(d["rt"] in ("idle", "done"))
         r.spawnq = [list(s) for s in d["sp"]]
         r.enemies = [self.client_enemy(e) for e in d["en"]]
-        r.pickups = [dict(x=a["x"], y=a["y"], vx=a["vx"], vy=a["vy"], kind=a["kn"], life=a["lf"]) for a in d["pk"]]
+        r.pickups = [dict(x=a["x"], y=a["y"], vx=a["vx"], vy=a["vy"], kind=a["kn"], life=a["lf"], buff=a.get("bf")) for a in d["pk"]]
         self.bullets = [dict(x=a["x"], y=a["y"], vx=a["vx"], vy=a["vy"], ang=a["a"], dmg=a["d"],
                              owner=a["o"], col=tuple(a["c"]), r=a["r"], life=a["lf"], pierce=a["pc"],
                              kind=a["k"], crit=bool(a["cr"]), burn=bool(a["bn"]), freeze=a["fz"], hit=set())
@@ -3559,6 +4220,7 @@ class Game:
                 e.update(self)
         r.enemies = [e for e in r.enemies if not e.dead]
         self.update_bullets()
+        self.update_gas()
         if self.state != "play":
             return
         self.update_pickups()
@@ -3606,10 +4268,24 @@ class Game:
             b["x"] += b["vx"]
             b["y"] += b["vy"]
             b["life"] -= 1
+            if b["kind"] == "acid" and b.get("g"):
+                b["vy"] += b["g"]
+            elif b["kind"] == "soul":
+                alive = self.alive_players()
+                if alive:
+                    tgt = min(alive, key=lambda p: (p.x - b["x"]) ** 2 + (p.y - b["y"]) ** 2)
+                    ta = math.atan2(tgt.y - b["y"], tgt.x - b["x"])
+                    b["ang"] += clamp(angdiff(ta, b["ang"]), -0.035, 0.035)
+                    sp_ = math.hypot(b["vx"], b["vy"])
+                    b["vx"] = math.cos(b["ang"]) * sp_
+                    b["vy"] = math.sin(b["ang"]) * sp_
             if b["life"] <= 0:
                 if b["kind"] == "rocket" and not b.get("boom"):
                     b["boom"] = True
                     self.player_explode(b["x"], b["y"], 30, b["dmg"])
+                if b["kind"] == "acid" and not b.get("splashed"):
+                    b["splashed"] = True
+                    self.acid_splash(b["x"], b["y"])
                 continue
             kind = b["kind"]
             if self.t % 2 == 0:
@@ -3622,7 +4298,10 @@ class Game:
             tx, ty = int(b["x"] // T), int(b["y"] // T)
             tile = room.tile_at(b["x"], b["y"])
             if tile in BLOCK_B:
-                if tile == T_CRATE and b["owner"] == "p":
+                if b["kind"] == "acid" and not b.get("splashed"):
+                    b["splashed"] = True
+                    self.acid_splash(b["x"], b["y"])
+                elif tile == T_CRATE and b["owner"] == "p":
                     room.hit_crate(self, tx, ty, b["dmg"])
                 if kind == "rocket" and not b.get("boom"):
                     b["boom"] = True
@@ -3674,11 +4353,16 @@ class Game:
             if alive:
                 p = min(alive, key=lambda q: (q.x - pk["x"]) ** 2 + (q.y - pk["y"]) ** 2)
                 d = math.hypot(p.x - pk["x"], p.y - pk["y"])
-                mag = 46 if pk["kind"] == "coin" else 22
+                mag = 46 if pk["kind"] in ("coin", "buff") else 22
+                pull = 2.2
+                mg = getattr(p, "magnet", 0)
+                if mg > 0:
+                    mag += 55 + 15 * mg
+                    pull = 2.2 + 0.6 * mg
                 if d < mag:
                     a = math.atan2(p.y - pk["y"], p.x - pk["x"])
-                    pk["x"] += math.cos(a) * 2.2
-                    pk["y"] += math.sin(a) * 2.2
+                    pk["x"] += math.cos(a) * pull
+                    pk["y"] += math.sin(a) * pull
                 if d < 7:
                     pk["life"] = 0
                     if pk["kind"] == "coin":
@@ -3688,6 +4372,13 @@ class Game:
                     elif pk["kind"] == "hp":
                         p.hp = min(p.max_hp, p.hp + 20)
                         self.float_text(p.x, p.y - 14, "+HP", (100, 255, 130))
+                        sfx("pickup")
+                    elif pk["kind"] == "buff":
+                        p.buff = pk["buff"] if pk["buff"] in BUFFS else "FRENZY"
+                        p.buff_t = 1800
+                        col = BUFFS[p.buff]["col"]
+                        self.float_text(p.x, p.y - 14, p.buff + "!", col)
+                        self.burst(p.x, p.y, col, 14, 1.6, 24, 2, -0.02)
                         sfx("pickup")
                     else:
                         p.energy = min(p.max_energy, p.energy + 35)
@@ -3707,7 +4398,10 @@ class Game:
             ax_, ay_ = int(a_[0] - cx), int(a_[1] - cy)
             if 0 <= ax_ < LW and 0 <= ay_ < LH:
                 br = 0.5 + 0.5 * math.sin(a_[4])
-                pygame.draw.rect(c, ci((acol[0] * br, acol[1] * br, acol[2] * br)), (ax_, ay_, 1, 1))
+                s = a_[5] if len(a_) > 5 else 1
+                pygame.draw.rect(c, ci((acol[0] * br, acol[1] * br, acol[2] * br)), (ax_, ay_, s, s))
+                if s > 1:
+                    glow(c, ax_, ay_, 4, acol, int(60 * br))
         for (tx, ty) in r.torches:
             X, Y = tx * T + 8 - cx, ty * T + 3 - cy
             if -20 < X < LW + 20 and -20 < Y < LH + 20:
@@ -3749,6 +4443,40 @@ class Game:
                 if (t + tx * 7 + ty * 3) % 90 == 0:
                     self.parts.append([tx * T + 8 + random.uniform(-4, 4), ty * T + 6, random.uniform(-0.1, 0.1),
                                        -0.4, 20, 20, (255, 170, 60), 1, -0.01])
+        # gas vents
+        for (tx, ty) in r.gas:
+            X, Y = tx * T - cx, ty * T - cy
+            if -24 < X < LW + 24 and -24 < Y < LH + 24:
+                ph, fr = self.gas_state(tx, ty)
+                pygame.draw.rect(c, (14, 14, 18), (X + 1, Y + 1, T - 2, T - 2))
+                pygame.draw.rect(c, (34, 36, 46), (X + 3, Y + 3, T - 6, T - 6), 1)
+                for gy in (5, 9, 13):
+                    pygame.draw.rect(c, (44, 46, 58), (X + 4, Y + gy, T - 8, 1))
+                if ph == 0:
+                    pygame.draw.rect(c, (96, 104, 124), (X + 4, Y + 4, 2, 2))
+                    pygame.draw.rect(c, (96, 104, 124), (X + T - 6, Y + T - 6, 2, 2))
+                    pygame.draw.rect(c, (150, 165, 185), (X + 7, Y + 7, 2, 2))
+                    if (t + tx * 13 + ty * 7) % 80 == 0:
+                        self.parts.append([tx * T + 8 + random.uniform(-2, 2), ty * T + 10,
+                                           random.uniform(-0.08, 0.08), -0.25, 16, 16, (150, 150, 160), 1, 0])
+                elif ph == 1:
+                    k2 = 0.4 + 0.6 * fr
+                    pygame.draw.rect(c, ci((255 * k2 * fr, 200 * fr, 80 * fr)), (X + 3, Y + 3, T - 6, T - 6))
+                    pygame.draw.circle(c, ci((255 * k2, 190 * k2, 70 * k2)), (X + 8, Y + 8), int(4 + 14 * fr), 1)
+                    glow(c, X + 8, Y + 8, 10, (255, 190, 80), int(160 * fr))
+                    if (t + tx * 5) % 3 == 0:
+                        self.parts.append([tx * T + 8 + random.uniform(-3, 3), ty * T + 6,
+                                           random.uniform(-0.15, 0.15), -0.6, 12, 12, (255, 210, 110), 1, -0.03])
+                else:
+                    for i in range(3):
+                        jx = X + 4 + i * 4
+                        jy = Y + 12 - fr * 12 - i * 2
+                        col = ci((230 * (0.4 + 0.6 * (1 - fr)), 240 * (0.3 + 0.7 * (1 - fr)), 210 * (0.3 + 0.7 * (1 - fr))))
+                        pygame.draw.rect(c, col, (jx, int(jy), 2, 5))
+                    glow(c, X + 8, Y + 8, 16, (255, 220, 110), 200)
+                    if (t + tx * 3 + ty) % 2 == 0:
+                        self.parts.append([tx * T + 8 + random.uniform(-5, 5), ty * T + 4,
+                                           random.uniform(-0.3, 0.3), -1.4, 18, 18, (255, 240, 170), 1, -0.05])
         # spawn portals
         for sp in r.spawnq:
             X, Y = sp[0] - cx, sp[1] - cy
@@ -3854,6 +4582,17 @@ class Game:
                     rr = f_["reach"] * (0.55 + 0.45 * (1 - k))
                     pts.append((int(f_["x"] - cx + math.cos(aa) * rr), int(f_["y"] - cy + math.sin(aa) * rr)))
                 pygame.draw.lines(c, f_["col"], False, pts, max(1, int(3 * k)))
+            elif f_["t"] == "toxin":
+                gr = f_["r"] * clamp((f_["max"] - f_["life"]) / 12, 0.3, 1.0)
+                al = min(1.0, f_["life"] / 50)
+                col = ci((90 * al, 200 * al, 90 * al))
+                col2 = ci((150 * al, 255 * al, 120 * al))
+                pygame.draw.circle(c, col, (int(f_["x"] - cx), int(f_["y"] - cy)), int(gr))
+                pygame.draw.circle(c, col2, (int(f_["x"] - cx), int(f_["y"] - cy)), int(gr), 1)
+                if f_["life"] % 22 == 0:
+                    an_ = random.uniform(0, 6.28)
+                    self.parts.append([f_["x"] + math.cos(an_) * gr * 0.5, f_["y"] + math.sin(an_) * gr * 0.5,
+                                       0, -0.25, 18, 18, (140, 255, 130), 1, -0.02])
         for pt in self.parts:
             pygame.draw.rect(c, pt[6], (int(pt[0] - cx), int(pt[1] - cy), pt[7], pt[7]))
         for t_ in self.texts:
@@ -3935,6 +4674,17 @@ class Game:
             pygame.draw.rect(c, OUT, (X - 1, Y - 4 + bob, 5, 9))
             pygame.draw.rect(c, (255, 90, 110), (X - 3, Y + bob, 7, 3))
             pygame.draw.rect(c, (255, 90, 110), (X, Y - 3 + bob, 3, 7))
+        elif pk["kind"] == "buff":
+            col = BUFFS.get(pk.get("buff") or "FRENZY", BUFFS["FRENZY"])["col"]
+            pulse = 0.7 + 0.3 * math.sin(self.t * 0.25)
+            glow(c, X, Y + bob, 13, col, int(200 * pulse))
+            pts = [(X + math.cos(a + self.t * 0.05) * 6, Y + bob + math.sin(a + self.t * 0.05) * 6) for a in (0, 1.26, 2.51, 3.77, 5.03)]
+            pts += [pts[0], pts[1]]
+            pygame.draw.lines(c, col, False, pts, 1)
+            pygame.draw.polygon(c, OUT, pts, 4)
+            circ_o(c, col, X, Y + bob, 4)
+            pygame.draw.rect(c, (255, 255, 255), (X - 1, Y - 2 + bob, 2, 4))
+            pygame.draw.rect(c, (255, 255, 255), (X - 2, Y - 1 + bob, 4, 2))
         else:
             glow(c, X, Y + bob, 10, (80, 200, 255), 190)
             circ_o(c, (170, 235, 255), X, Y + bob, 3)
@@ -3966,15 +4716,35 @@ class Game:
 
     def draw_portal(self, c, po, cx, cy):
         X, Y = int(po[0] - cx), int(po[1] - cy)
-        glow(c, X, Y, 28, (110, 140, 255), 150)
-        for i in range(4):
-            rr = 4 + i * 3 + int(math.sin(self.t * 0.1 + i) * 1.5)
-            pygame.draw.circle(c, (140 + i * 25, 160 + i * 20, 255), (X, Y), rr, 1)
-        a = self.t * 0.12
+        t = self.t
+        pulse = 0.5 + 0.5 * math.sin(t * 0.08)
+        pygame.draw.ellipse(c, (80, 90, 180), (X - 16, Y + 5, 32, 8))
+        pygame.draw.ellipse(c, (130, 145, 245), (X - 14, Y + 6, 28, 6))
+        wob = 2 + int(pulse)
+        pygame.draw.rect(c, (60, 66, 130), (X - wob, Y - 58, wob * 2 + 2, 46))
+        pygame.draw.rect(c, (120, 140, 235), (X - 1, Y - 56, 3, 42))
+        glow(c, X, Y, 34 + int(6 * pulse), (110, 140, 255), int(130 + 90 * pulse))
+        for i in range(2):
+            rr = 22 + i * 7 + int(2 * math.sin(t * 0.06 + i * 1.7))
+            rot = t * (0.05 if i == 0 else -0.075)
+            for seg in range(4):
+                a0 = rot + seg * math.pi / 2
+                pygame.draw.arc(c, (170, 195, 255) if i == 0 else (140, 130, 255),
+                                (X - rr, Y - rr, rr * 2, rr * 2), a0, a0 + 1.05, 2)
+        for i in range(6):
+            aa = t * 0.14 + i * math.pi / 3
+            rr = 13 + 3 * math.sin(t * 0.11 + i * 2.1)
+            px_, py_ = int(X + math.cos(aa) * rr), int(Y + math.sin(aa) * rr)
+            pygame.draw.circle(c, WHITE if i % 2 == 0 else (190, 215, 255), (px_, py_), 2 if i % 2 else 3)
+            glow(c, px_, py_, 6, (150, 180, 255), int(120 + 80 * pulse))
         for i in range(3):
-            aa = a + i * 2.09
-            pygame.draw.rect(c, WHITE, (X + int(math.cos(aa) * 10), Y + int(math.sin(aa) * 10), 2, 2))
-        ptext(c, "NEXT FLOOR", X, Y - 20, (210, 220, 255), 12)
+            sa = -t * 0.2 + i * 2.09
+            sr = 26 + int(4 * math.sin(t * 0.09 + i))
+            pygame.draw.rect(c, (160, 180, 255), (int(X + math.cos(sa) * sr) - 1, int(Y + math.sin(sa) * sr) - 1, 2, 2))
+        circ_o(c, (140, 165, 255), X, Y, 9 + int(3 * pulse))
+        circ_o(c, WHITE, X, Y, 4 + int(2 * pulse))
+        glow(c, X, Y, 10, (200, 220, 255), int(140 + 100 * pulse))
+        ptext(c, "NEXT FLOOR", X, Y - 32, (215, 225, 255), 12)
 
     # ---- drawing: UI
     def bar(self, s, x, y, w, h, frac, col, back=(18, 16, 30)):
@@ -4011,6 +4781,10 @@ class Game:
         text(s, "SPECIAL  K / R-CLICK   cost %d" % f["sp_cost"], 16, 184, 190)
         self.bar(s, 16, 210, 160, 10, 1 - p.roll_cd / max(1, p.roll_cd_max), (255, 255, 255) if p.roll_cd == 0 else (110, 110, 140))
         text(s, "ROLL  SHIFT", 16, 184, 208)
+        if p.buff_t > 0 and p.buff in BUFFS:
+            bc = BUFFS[p.buff]["col"]
+            self.bar(s, 16, 246, 160, 8, p.buff_t / 1800, bc, (24, 18, 34))
+            text(s, p.buff + "  %ds" % int(p.buff_t // 60), 16, 184, 244, bc)
         if p.form == 0:
             wp = WEAPONS[p.weapon]
             text(s, "WEAPON  %s   [TAB]" % wp["name"], 20, 16, 232, wp["glow"])
@@ -4140,9 +4914,10 @@ class Game:
             text(screen, "PAUSED", 100, SW // 2, 250, center=True)
             text(screen, "Press P or Esc to continue", 34, SW // 2, 330, (200, 200, 230), center=True)
             text(screen, "WASD move   Arrows aim + J attack   K special   SHIFT roll", 26, SW // 2, 420, (190, 190, 230), center=True)
-            text(screen, "1 EMBER  2 BASALT  3 ZEPHYR  4 VOLT  5 GLACIA   Q Shayan   E next", 26, SW // 2, 456, (190, 190, 230), center=True)
+            text(screen, "1 EMBER  2 BASALT  3 ZEPHYR  4 VOLT  5 GLACIA   Q Shayan   E quit", 26, SW // 2, 456, (190, 190, 230), center=True)
             text(screen, "TAB weapon   F talk / shop", 26, SW // 2, 492, (190, 190, 230), center=True)
             text(screen, "S or F5 = SAVE GAME     M = save and go to menu", 30, SW // 2, 540, (150, 255, 180), center=True)
+            text(screen, "SOUND %d%%     + / - = adjust volume" % int(round(VOL * 100)), 30, SW // 2, 580, (190, 190, 230), center=True)
         elif self.state == "shop":
             self.draw_shop(screen)
         elif self.state == "choose":
@@ -4276,6 +5051,7 @@ class Game:
         text(screen, "Both players link up through the game's PHP relay", 22, SW // 2, 616, (130, 170, 220), center=True)
         text(screen, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   K special   TAB weapon   F talk", 20, SW // 2, 648, (190, 190, 230), center=True)
         text(screen, "Best score: %d" % self.hi, 26, SW - 20, 16, (180, 180, 220), right=True)
+        text(screen, "SOUND %d%%   (+ / -)" % int(round(VOL * 100)), 26, 20, 16, (180, 180, 220))
         if self.save_info:
             text(screen, "C = CONTINUE   (Floor %d  -  Score %d)" % (self.save_info["floor"], self.save_info["score"]),
                  26, SW // 2, 680, (150, 255, 180), center=True)
@@ -4286,7 +5062,8 @@ class Game:
 # ------------------------------------------------------------------ online relay
 
 
-HUB_URL = os.environ.get("MORPH_HUB_URL", "https://morph-strike.xo.je/index.php").strip()
+HUB_URL = (os.environ.get("AX_HUB_URL") or os.environ.get("MORPH_HUB_URL")
+           or "https://morph-strike.xo.je/index.php").strip()
 POLL_EVERY = 0.3
 POLL_ACTIVE = 0.15
 MAX_CLIENTS = 3
@@ -4733,7 +5510,9 @@ class Client(_Hub):
 
 def main():
     global window, fullscreen
+    load_settings()
     init_sounds()
+    apply_volume()
     g = Game()
     int_scale, win_size = False, (SW, SH)
     while True:
