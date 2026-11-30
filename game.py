@@ -472,10 +472,10 @@ THEMES = [
     dict(f1=(52, 26, 34), f2=(60, 30, 40), grid=(40, 20, 28), cap=(28, 14, 20), face=(96, 44, 58),
          mortar=(66, 32, 44), torch=(255, 90, 120), name="MOLTEN ABYSS",
          amb=(255, 110, 90), ambtype=2, deco=(230, 70, 60), decotype=2),
-    dict(f1=(46, 92, 50), f2=(56, 104, 60), grid=(34, 70, 40), cap=(16, 34, 20), face=(86, 130, 84),
-         mortar=(58, 94, 58), torch=(170, 255, 150), name="VERDANT REACH",
-         amb=(170, 255, 140), ambtype=7, deco=(70, 185, 80), decotype=7,
-         msh=(140, 235, 110), msh2=(250, 220, 130)),
+    dict(f1=(203, 178, 128), f2=(190, 164, 118), grid=(158, 136, 96), cap=(120, 98, 68), face=(160, 138, 100),
+         mortar=(172, 150, 110), torch=(255, 175, 75), name="DUSTWORN DUNES",
+         amb=(255, 205, 130), ambtype=7, deco=(176, 150, 100), decotype=7,
+         msh=(235, 210, 158), msh2=(120, 96, 60)),
     dict(f1=(58, 24, 26), f2=(70, 32, 30), grid=(44, 18, 22), cap=(24, 10, 14), face=(102, 44, 42),
          mortar=(72, 28, 28), torch=(255, 100, 40), name="INFERNO",
          amb=(255, 95, 55), ambtype=8, deco=(165, 60, 38), decotype=8,
@@ -762,7 +762,6 @@ class Room:
         self.shop = None
         self.has_lava = False
         self.torches = []
-        self.grass = []
         self.bg = None
         self._flow_key = None
         self._flow = None
@@ -1017,27 +1016,27 @@ class Room:
                     if dt == 7:
                         col = th["f1"]
                         pygame.draw.rect(bg, col, (px, py, T, T))
-                        for gi in range(8):
-                            sx_ = px + ((h >> gi * 2) & 15)
-                            sy_ = py + ((h >> gi * 2 + 1) & 15)
-                            pygame.draw.rect(bg, shade(col, 0.72 + 0.12 * (gi % 3)), (sx_, sy_, 1, 1))
-                            pygame.draw.rect(bg, shade(col, 1.18 + 0.16 * (gi % 2)), (sx_ + 5, sy_ + 3, 1, 1))
                         for gi in range(6):
-                            bx_ = px + ((h >> gi * 3) & 15)
-                            by_ = py + ((h >> gi * 3 + 2) & 15)
-                            pygame.draw.line(bg, shade(dc, 0.8 + 0.4 * (gi % 2)), (bx_, by_ + 3), (bx_ + 1, by_), 1)
-                        if h % 7 == 0:
-                            tx_ = px + (h >> 3) % 13
-                            ty_ = py + (h >> 5) % 13
-                            pygame.draw.rect(bg, shade(col, 0.6), (tx_, ty_, 2, 1))
-                            pygame.draw.rect(bg, shade(col, 0.66), (tx_ + 1, ty_ + 1, 2, 1))
-                        if h % 10 == 0:
-                            fx_ = px + h % 11
-                            fy_ = py + h % 8
-                            mc = th.get("msh", (140, 235, 110))
-                            pygame.draw.line(bg, shade(mc, 0.75), (fx_, fy_ + 2), (fx_, fy_), 1)
-                            pygame.draw.rect(bg, mc, (fx_, fy_, 1, 2))
-                            pygame.draw.rect(bg, shade(mc, 1.5), (fx_ + 1, fy_, 1, 1))
+                            ry_ = py + ((h >> gi * 2 + 3) & 15)
+                            rx_ = px + ((h >> gi * 2) & 15)
+                            amp = 1 + ((h >> (gi * 2 + 1)) & 1)
+                            pygame.draw.line(bg, shade(col, 0.86), (rx_, ry_ + amp), (rx_ + 5, ry_ - amp), 1)
+                            pygame.draw.line(bg, shade(col, 1.14), (rx_ + 7, ry_ + amp + 1), (rx_ + 11, ry_ + 1), 1)
+                        for gi in range(4):
+                            sx_ = px + ((h >> gi * 3 + 1) & 15)
+                            sy_ = py + ((h >> gi * 3 + 4) & 15)
+                            pygame.draw.rect(bg, shade(col, 0.7), (sx_, sy_, 1, 1))
+                        if h % 9 == 0:
+                            kx_ = px + h % 12
+                            ky_ = py + h % 11
+                            pygame.draw.ellipse(bg, th.get("msh2", (120, 96, 60)), (kx_, ky_, 3, 2))
+                            pygame.draw.ellipse(bg, shade(th.get("msh2", (120, 96, 60)), 1.4), (kx_ + 1, ky_ - 1, 2, 1))
+                        if h % 11 == 0:
+                            dx_ = px + h % 10
+                            dy_ = py + h % 9
+                            mc = th.get("msh", (235, 210, 158))
+                            for bi in range(3):
+                                pygame.draw.line(bg, shade(mc, 0.85), (dx_ + bi, dy_), (dx_ + bi, dy_ - 3), 1)
                     else:
                         col = th["f1"] if (x + y) % 2 == 0 else th["f2"]
                         pygame.draw.rect(bg, col, (px, py, T, T))
@@ -1093,16 +1092,14 @@ class Room:
                             gx2 = px + 2 + h % 10
                             gy2 = py + 5 + h % 8
                             for bi in range(3):
-                                pygame.draw.line(bg, shade(dc, 0.85 + 0.3 * (bi % 2)), (gx2 + bi, gy2), (gx2 + bi + 1, gy2 - 3), 1)
-                            pygame.draw.line(bg, shade(dc, 0.7), (gx2 + 1, gy2 - 2), (gx2 + 4, gy2 - 4), 1)
+                                pygame.draw.line(bg, shade(dc, 0.9 + 0.25 * (bi % 2)), (gx2 + bi, gy2), (gx2 + bi, gy2 - 3), 1)
                             if h % 3 == 0:
-                                mc = th.get("msh", (140, 230, 120))
-                                pygame.draw.circle(bg, mc, (gx2 + 5, gy2 - 4), 2)
-                                pygame.draw.circle(bg, shade(mc, 1.8), (gx2 + 5, gy2 - 4), 1)
+                                mc = th.get("msh2", (120, 96, 60))
+                                pygame.draw.ellipse(bg, mc, (gx2 + 4, gy2 - 4, 3, 2))
+                                pygame.draw.ellipse(bg, shade(mc, 1.4), (gx2 + 5, gy2 - 5, 2, 1))
                             elif h % 5 == 0:
-                                fc = th.get("msh2", (250, 220, 130))
-                                pygame.draw.rect(bg, fc, (gx2 + 6, gy2 - 3, 2, 2))
-                                pygame.draw.rect(bg, shade(fc, 0.6), (gx2 + 6, gy2 - 1, 1, 2))
+                                fc = th.get("msh", (235, 210, 158))
+                                pygame.draw.rect(bg, shade(fc, 0.85), (gx2 + 6, gy2 - 2, 2, 2))
                         elif dt == 8:
                             cx_ = px + 2 + h % 9
                             cy_ = py + 2 + h % 9
@@ -1172,13 +1169,17 @@ class Room:
             pygame.draw.circle(bg, (60, 140, 90), mid, 40, 2)
         elif self.kind == "boss":
             if bdt == 7:
-                pygame.draw.circle(bg, (110, 190, 90), mid, 58, 2)
-                pygame.draw.circle(bg, (85, 165, 75), mid, 46, 1)
+                pygame.draw.circle(bg, (168, 138, 90), mid, 58, 2)
+                pygame.draw.circle(bg, (148, 120, 76), mid, 44, 1)
                 for i in range(12):
                     a = i * math.pi / 6
-                    pygame.draw.circle(bg, (250, 235, 160), (mid[0] + int(math.cos(a) * 30), mid[1] + int(math.sin(a) * 30)), 8)
-                pygame.draw.circle(bg, (255, 205, 105), mid, 19, 2)
-                pygame.draw.circle(bg, (255, 180, 75), mid, 10)
+                    pygame.draw.line(bg, (148, 120, 76), (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)),
+                                     (mid[0] + int(math.cos(a) * 58), mid[1] + int(math.sin(a) * 58)), 1)
+                for i in range(10):
+                    a = i * math.pi / 5 + 0.3
+                    pygame.draw.rect(bg, (120, 96, 60), (mid[0] + int(math.cos(a) * 26) - 1, mid[1] + int(math.sin(a) * 26) - 1, 2, 2))
+                pygame.draw.circle(bg, (235, 210, 158), mid, 18, 2)
+                pygame.draw.circle(bg, (200, 168, 110), mid, 9)
             elif bdt == 8:
                 pygame.draw.circle(bg, (78, 22, 26), mid, 58, 2)
                 pygame.draw.circle(bg, (48, 12, 16), mid, 44, 1)
@@ -1213,12 +1214,13 @@ class Room:
                                      (mid[0] + int(math.cos(a) * 60), mid[1] + int(math.sin(a) * 60)), 1)
         elif self.kind == "elite":
             if bdt == 7:
-                pygame.draw.circle(bg, (110, 190, 90), mid, 44, 2)
+                pygame.draw.circle(bg, (168, 138, 90), mid, 44, 2)
                 for i in range(8):
                     a = i * math.pi / 4
-                    pygame.draw.circle(bg, (250, 235, 160), (mid[0] + int(math.cos(a) * 24), mid[1] + int(math.sin(a) * 24)), 6)
-                pygame.draw.circle(bg, (255, 205, 105), mid, 11, 1)
-                pygame.draw.circle(bg, (255, 180, 75), mid, 5)
+                    pygame.draw.line(bg, (148, 120, 76), (mid[0] + int(math.cos(a) * 32), mid[1] + int(math.sin(a) * 32)),
+                                     (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)), 1)
+                pygame.draw.circle(bg, (235, 210, 158), mid, 11, 1)
+                pygame.draw.circle(bg, (200, 168, 110), mid, 5)
             elif bdt == 8:
                 pygame.draw.circle(bg, (78, 22, 26), mid, 44, 2)
                 for i in range(6):
@@ -1254,18 +1256,6 @@ class Room:
             px, py = tx * T + 8, ty * T + 4
             pygame.draw.rect(bg, OUT, (px - 2, py + 2, 4, 6))
             pygame.draw.rect(bg, (120, 90, 60), (px - 1, py + 3, 2, 4))
-        if bdt == 7:
-            gr_rng = random.Random(self.seed ^ 0x9E3779B9)
-            for ty2 in range(3, RH - 1):
-                for tx2 in range(2, RW - 1):
-                    if self.t[ty2][tx2] == T_FLOOR and gr_rng.random() < 0.30:
-                        self.grass.append(dict(
-                            x=tx2 * T + gr_rng.randint(2, 13),
-                            y=ty2 * T + gr_rng.randint(6, 15),
-                            ph=gr_rng.random() * 6.283,
-                            ln=gr_rng.randint(8, 14),
-                            nb=gr_rng.choice((3, 4, 4, 5)),
-                            col=gr_rng.choice(((110, 215, 90), (130, 235, 110), (95, 195, 80)))))
         self.bg = bg
 
     def hit_crate(self, g, tx, ty, dmg):
@@ -1703,7 +1693,7 @@ FLOOR_POOLS = {
 }
 def biome_of(f):
     if f in (1, 2):
-        return "verdant"
+        return "desert"
     if f in (3, 4):
         return "celestial"
     if f in (5, 6):
@@ -2701,25 +2691,26 @@ class Enemy:
             glow(c, X, Y, 18, (255, 210, 70), 110)
         mv = (t // 6) % 2
         bm = biome_of(self.floor)
-        if k == "grunt" and bm == "verdant":
+        if k == "grunt" and bm == "desert":
             shadow(c, X, Y + 6)
-            rect_o(c, C((70, 130, 60)), X - 3, Y + 2 - mv, 2, 4)
-            rect_o(c, C((70, 130, 60)), X + 1, Y + 2 - (1 - mv), 2, 4)
+            rect_o(c, C((150, 120, 78)), X - 3, Y + 2 - mv, 2, 4)
+            rect_o(c, C((150, 120, 78)), X + 1, Y + 2 - (1 - mv), 2, 4)
             wd = 0
             if self.state == "wind":
                 wd = 1 if t % 4 < 2 else 0
-            rect_o(c, C((115, 195, 80) if not wd else (225, 230, 110)), X - 5, Y - 5, 10, 8)
+            rect_o(c, C((196, 168, 110) if not wd else (235, 200, 130)), X - 5, Y - 5, 10, 8)
             for s_ in (-1, 1):
-                line_o(c, C((85, 155, 65)), (X + s_ * 5, Y - 3), (X + s_ * 8, Y - 6), 1)
-                line_o(c, C((85, 155, 65)), (X + s_ * 5, Y + 1), (X + s_ * 8, Y + 3), 1)
-            rect_o(c, C((85, 145, 55)), X - 4, Y - 9, 8, 5)
-            pygame.draw.rect(c, C((255, 215, 120)), (X - 1, Y - 12, 2, 3))
-            pygame.draw.rect(c, (255, 130, 150) if wd else (255, 215, 90), (X - 1, Y - 13, 2, 2))
-            pygame.draw.rect(c, C((25, 75, 30)), (X - 3 + int(cs * 1.5), Y - 7, 2, 2))
-            pygame.draw.rect(c, C((25, 75, 30)), (X + 2 + int(cs * 1.5), Y - 7, 2, 2))
-            glow(c, X, Y - 1, 5, (140, 255, 100), 50)
+                line_o(c, C((120, 95, 55)), (X + s_ * 5, Y - 3), (X + s_ * 8, Y - 6), 1)
+                line_o(c, C((120, 95, 55)), (X + s_ * 5, Y + 1), (X + s_ * 8, Y + 3), 1)
+            pygame.draw.rect(c, C((160, 130, 85)), (X - 4, Y - 9, 8, 5))
+            for s_ in (-1, 1):
+                pygame.draw.line(c, C((232, 210, 160)), (X + s_ * 3, Y - 9), (X + s_ * 4, Y - 12), 1)
+                pygame.draw.line(c, C((232, 210, 160)), (X + s_ * 1, Y - 9), (X + s_ * 1, Y - 11), 1)
+            pygame.draw.rect(c, C((55, 38, 20)), (X - 3 + int(cs * 1.5), Y - 7, 2, 2))
+            pygame.draw.rect(c, C((55, 38, 20)), (X + 2 + int(cs * 1.5), Y - 7, 2, 2))
+            glow(c, X, Y - 1, 5, (255, 180, 80), 50)
             if self.state == "wind":
-                pygame.draw.line(c, (170, 255, 90), (X, Y), (X + int(cs * 30), Y + int(sn * 30)), 1)
+                pygame.draw.line(c, (255, 170, 70), (X, Y), (X + int(cs * 30), Y + int(sn * 30)), 1)
         elif k == "grunt":
             shadow(c, X, Y + 6)
             rect_o(c, C((90, 30, 40)), X - 3, Y + 2 - mv, 2, 4)
@@ -2740,22 +2731,21 @@ class Enemy:
             glow(c, X, Y - 12, 6, (255, 60, 60), 200)
             if self.state == "wind":
                 pygame.draw.line(c, (255, 80, 60), (X, Y), (X + int(cs * 30), Y + int(sn * 30)), 1)
-        elif k == "gunner" and bm == "verdant":
+        elif k == "gunner" and bm == "desert":
             shadow(c, X, Y + 6)
-            rect_o(c, C((70, 130, 60)), X - 3, Y + 2 - mv, 2, 4)
-            rect_o(c, C((70, 130, 60)), X + 1, Y + 2 - (1 - mv), 2, 4)
-            rect_o(c, C((80, 150, 65)), X - 4, Y - 5, 8, 8)
-            pygame.draw.rect(c, C((250, 225, 140)), (X - 6, Y - 8, 2, 2))
-            pygame.draw.rect(c, C((250, 225, 140)), (X + 5, Y - 8, 2, 2))
-            pygame.draw.rect(c, C((255, 235, 150)), (X - 2, Y - 12, 2, 2))
-            pygame.draw.rect(c, C((255, 235, 150)), (X + 1, Y - 12, 2, 2))
-            circ_o(c, C((50, 110, 45)), X, Y - 8, 2)
-            pygame.draw.rect(c, C((160, 230, 110)), (X - 4, Y - 1, 8, 1))
+            rect_o(c, C((150, 120, 78)), X - 3, Y + 2 - mv, 2, 4)
+            rect_o(c, C((150, 120, 78)), X + 1, Y + 2 - (1 - mv), 2, 4)
+            rect_o(c, C((180, 150, 96)), X - 4, Y - 5, 8, 8)
+            pygame.draw.line(c, C((140, 110, 68)), (X + 4, Y - 3), (X + 7, Y - 7), 1)
+            pygame.draw.line(c, C((140, 110, 68)), (X + 7, Y - 7), (X + 5, Y - 10), 1)
+            pygame.draw.circle(c, C((255, 150, 60)), (X + 5, Y - 10), 1)
+            for s_ in (-1, 1):
+                pygame.draw.rect(c, C((215, 185, 125)), (X + s_ * 5 - 1, Y - 8, 2, 2))
             gl = 8
-            line_o(c, C((120, 160, 70)), (X + cs * 3, Y - 1 + sn * 3), (X + cs * gl, Y - 1 + sn * gl), 3)
+            line_o(c, C((130, 105, 60)), (X + cs * 3, Y - 1 + sn * 3), (X + cs * gl, Y - 1 + sn * gl), 3)
             if self.state == "aim":
                 ang = self.lock if self.st >= 14 else face
-                col = (200, 255, 90) if self.st >= 14 else (255, 230, 90)
+                col = (255, 180, 80) if self.st >= 14 else (255, 220, 130)
                 pygame.draw.line(c, col, (X, Y), (X + int(math.cos(ang) * 130), Y + int(math.sin(ang) * 130)), 1)
                 glow(c, X + cs * gl, Y + sn * gl, 8, col, 200)
         elif k == "gunner":
@@ -2774,20 +2764,22 @@ class Enemy:
                 col = (255, 60, 60) if self.st >= 14 else (255, 190, 80)
                 pygame.draw.line(c, col, (X, Y), (X + int(math.cos(ang) * 130), Y + int(math.sin(ang) * 130)), 1)
                 glow(c, X + cs * gl, Y + sn * gl, 8, col, 200)
-        elif k == "stalker" and bm == "verdant":
+        elif k == "stalker" and bm == "desert":
             shadow(c, X, Y + 6)
             if self.state == "dash":
-                glow(c, X, Y, 14, (130, 235, 80), 160)
+                glow(c, X, Y, 14, (255, 170, 70), 160)
             pts = [(X, Y - 9), (X + 5, Y - 1), (X, Y + 5), (X - 5, Y - 1)]
             pygame.draw.polygon(c, OUT, [(px_ + (1 if px_ > X else -1 if px_ < X else 0), py_ + (1 if py_ > Y - 1 else -1)) for px_, py_ in pts])
-            pygame.draw.polygon(c, C((80, 150, 60)), pts)
-            pygame.draw.polygon(c, C((125, 195, 85)), [(X, Y - 7), (X + 3, Y), (X, Y + 3), (X - 3, Y)])
-            pygame.draw.rect(c, (255, 140, 90), (X - 3 + int(cs * 1.5), Y - 4, 6, 2))
-            line_o(c, C((100, 175, 70)), (X, Y + 5), (X + int(math.sin(t * 0.25) * 4), Y + 8), 1)
+            pygame.draw.polygon(c, C((190, 158, 100)), pts)
+            pygame.draw.polygon(c, C((225, 195, 135)), [(X, Y - 7), (X + 3, Y), (X, Y + 3), (X - 3, Y)])
+            pygame.draw.rect(c, (255, 160, 70), (X - 3 + int(cs * 1.5), Y - 4, 6, 2))
+            tx_ = X + int(math.sin(t * 0.25) * 4)
+            line_o(c, C((140, 110, 68)), (X, Y + 5), (tx_, Y + 8), 1)
+            pygame.draw.rect(c, (255, 150, 60), (tx_ - 1, Y + 8, 2, 2))
             for s_ in (-1, 1):
-                line_o(c, C((140, 200, 90)), (X + s_ * 3, Y - 1), (X + s_ * 8 + cs * 2, Y + 4 + sn * 2 - (3 if self.state == "wind" else 0)), 1)
+                line_o(c, C((150, 120, 70)), (X + s_ * 3, Y - 1), (X + s_ * 8 + cs * 2, Y + 4 + sn * 2 - (3 if self.state == "wind" else 0)), 1)
             if self.state == "wind":
-                pygame.draw.line(c, (180, 255, 100), (X, Y), (X + int(math.cos(self.lock) * 50), Y + int(math.sin(self.lock) * 50)), 1)
+                pygame.draw.line(c, (255, 180, 80), (X, Y), (X + int(math.cos(self.lock) * 50), Y + int(math.sin(self.lock) * 50)), 1)
         elif k == "stalker" and bm == "inferno":
             shadow(c, X, Y + 6)
             if self.state == "dash":
@@ -2818,23 +2810,23 @@ class Enemy:
                 line_o(c, C((200, 200, 230)), (X + s * 3, Y - 1), (X + s * 8 + cs * 2, Y + 4 + sn * 2 - (3 if self.state == "wind" else 0)), 1)
             if self.state == "wind":
                 pygame.draw.line(c, (255, 80, 120), (X, Y), (X + int(math.cos(self.lock) * 50), Y + int(math.sin(self.lock) * 50)), 1)
-        elif k == "boomer" and bm == "verdant":
+        elif k == "boomer" and bm == "desert":
             shadow(c, X, Y + 6)
-            capc = (165, 115, 65) if self.state != "fuse" or t % 8 < 4 else (250, 235, 200)
+            capc = (190, 158, 100) if self.state != "fuse" or t % 8 < 4 else (245, 230, 190)
             pygame.draw.ellipse(c, C(capc), (X - 7, Y - 9, 14, 8))
             pygame.draw.ellipse(c, C(shade(capc, 0.75)), (X - 7, Y - 4, 14, 2))
-            pygame.draw.rect(c, C((235, 220, 185)), (X - 3, Y - 3, 7, 7))
-            pygame.draw.rect(c, C((190, 170, 130)), (X - 3, Y - 3, 2, 7))
-            pygame.draw.rect(c, C((250, 240, 220)), (X - 4, Y - 8, 2, 2))
-            pygame.draw.rect(c, C((250, 240, 220)), (X + 2, Y - 7, 2, 2))
-            pygame.draw.rect(c, (60, 30, 20), (X - 3 + int(cs * 1.5), Y - 1, 2, 2))
-            pygame.draw.rect(c, (60, 30, 20), (X + 1 + int(cs * 1.5), Y - 1, 2, 2))
-            line_o(c, C((90, 70, 50)), (X, Y - 9), (X + 1, Y - 12), 1)
-            glow(c, X + 1, Y - 12, 6, (255, 230, 120), 220)
+            pygame.draw.rect(c, C((220, 195, 150)), (X - 3, Y - 3, 7, 7))
+            pygame.draw.rect(c, C((180, 155, 110)), (X - 3, Y - 3, 2, 7))
+            pygame.draw.rect(c, C((245, 235, 210)), (X - 4, Y - 8, 2, 2))
+            pygame.draw.rect(c, C((245, 235, 210)), (X + 2, Y - 7, 2, 2))
+            pygame.draw.rect(c, (70, 45, 25), (X - 3 + int(cs * 1.5), Y - 1, 2, 2))
+            pygame.draw.rect(c, (70, 45, 25), (X + 1 + int(cs * 1.5), Y - 1, 2, 2))
+            line_o(c, C((150, 120, 80)), (X, Y - 9), (X + 1, Y - 12), 1)
+            glow(c, X + 1, Y - 12, 6, (255, 190, 90), 220)
             if self.state == "fuse":
                 rr = int(34 * min(1.0, self.st / 42))
-                pygame.draw.circle(c, (150, 220, 90), (X, Y), 34, 1)
-                pygame.draw.circle(c, (220, 255, 130), (X, Y), max(2, rr), 1)
+                pygame.draw.circle(c, (255, 170, 70), (X, Y), 34, 1)
+                pygame.draw.circle(c, (255, 220, 140), (X, Y), max(2, rr), 1)
         elif k == "boomer":
             shadow(c, X, Y + 6)
             r = 6 + (1 if (self.state == "fuse" and t % 6 < 3) else 0)
@@ -3002,14 +2994,14 @@ class Enemy:
                 pygame.draw.rect(c, (160, 255, 190), (X + int(math.cos(a) * 7), Y + bob + int(math.sin(a) * 4), 2, 2))
             pygame.draw.rect(c, WHITE, (X - 1, Y - 1 + bob, 2, 2))
             glow(c, X, Y + bob, 7, (200, 255, 220), 140)
-        elif k == "swarmer" and bm == "verdant":
+        elif k == "swarmer" and bm == "desert":
             shadow(c, X, Y + 4, 0.6)
             for s_ in (-1, 1):
-                line_o(c, C((190, 235, 150)), (X + s_ * 2, Y - 2), (X + s_ * 4, Y - 5), 1)
-            circ_o(c, C((175, 220, 130)), X, Y, 3)
-            pygame.draw.rect(c, C((225, 255, 180)), (X - 1, Y - 2, 2, 2))
-            pygame.draw.rect(c, (255, 80, 90), (X - 2 + int(cs), Y, 1, 1))
-            pygame.draw.rect(c, (255, 80, 90), (X + 1 + int(cs), Y, 1, 1))
+                line_o(c, C((230, 205, 150)), (X + s_ * 2, Y - 2), (X + s_ * 4, Y - 5), 1)
+            circ_o(c, C((200, 170, 110)), X, Y, 3)
+            pygame.draw.rect(c, C((240, 220, 165)), (X - 1, Y - 2, 2, 2))
+            pygame.draw.rect(c, (255, 130, 60), (X - 2 + int(cs), Y, 1, 1))
+            pygame.draw.rect(c, (255, 130, 60), (X + 1 + int(cs), Y, 1, 1))
         elif k == "swarmer":
             shadow(c, X, Y + 4, 0.6)
             fl_ = 2 + (t // 2) % 3
@@ -3522,14 +3514,14 @@ class Game:
             elif vt == 6:
                 vx_, vy_ = random.uniform(-0.07, 0.07), random.uniform(-0.18, -0.05)
             elif vt == 7:
-                vx_, vy_ = random.uniform(-0.07, 0.07), random.uniform(-0.14, 0.02)
+                vx_, vy_ = random.uniform(-0.28, 0.28), random.uniform(-0.05, 0.12)
             elif vt == 8:
                 vx_, vy_ = random.uniform(-0.16, 0.16), random.uniform(-0.55, -0.25)
             elif vt == 9:
                 vx_, vy_ = random.uniform(-0.04, 0.04), random.uniform(0.06, 0.14)
             else:
                 vx_, vy_ = random.uniform(-0.1, 0.1), random.uniform(0.15, 0.35)
-            sz = 2 if vt in (4, 5, 6, 8, 9) else 1
+            sz = 2 if vt in (4, 5, 6, 7, 8, 9) else 1
             self.ambient.append([x_, y_, vx_, vy_, random.uniform(0, 6.28), sz])
         random.seed()
         self.room = self.rooms[(0, 0)]
@@ -5204,8 +5196,6 @@ class Game:
         for q in self.players:
             if q is not None and q.hp > 0:
                 dr.append((q.y + 6, 7, q, None))
-        for gr in r.grass:
-            dr.append((gr["y"], 9, gr, None))
         dr.sort(key=lambda d: d[0])
         for (key, kind, a, b) in dr:
             if kind == 0:
@@ -5222,8 +5212,6 @@ class Game:
                 self.draw_portal(c, a, cx, cy)
             elif kind == 8:
                 self.draw_npc(c, a, cx, cy)
-            elif kind == 9:
-                self.draw_grass_tuft(c, a, cx, cy, t)
             elif kind == 6:
                 a.draw(c, a.x - cx, a.y - cy, self)
             else:
@@ -5296,23 +5284,6 @@ class Game:
         for t_ in self.texts:
             ptext(c, t_[2], t_[0] - cx, t_[1] - cy, t_[4], 14)
         c.blit(self.vig, (0, 0))
-
-    def draw_grass_tuft(self, c, gr, cx, cy, t):
-        X, Y = int(gr["x"] - cx), int(gr["y"] - cy)
-        if -16 < X < LW + 16 and -16 < Y < LH + 16:
-            nb = gr.get("nb", 3)
-            ln = gr["ln"]
-            col = gr["col"]
-            pygame.draw.ellipse(c, shade(col, 0.35), (X - nb, Y, nb * 2 + 1, 4))
-            for i in range(nb):
-                bx = X - nb + i * 2
-                bend = (i - nb // 2) * 0.8
-                sw = math.sin(t * 0.07 + gr["ph"] + i * 0.7) * 1.8 + bend
-                tipx = int(bx + sw)
-                tipy = int(Y + 3 - ln * (0.85 + 0.15 * ((i * 7) % 3) / 2))
-                pygame.draw.line(c, shade(col, 0.8), (int(bx), Y + 3), (tipx, tipy), 1)
-                pygame.draw.line(c, col, (int(bx), Y + 2), (tipx, tipy), 1)
-                pygame.draw.rect(c, shade(col, 2.0), (tipx - 1, tipy - 1, 1, 2))
 
     def draw_npc(self, c, n, cx, cy):
         X, Y = int(n["x"] - cx), int(n["y"] - cy)
