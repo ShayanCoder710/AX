@@ -60,8 +60,18 @@ fullscreen = False
 canvas = pygame.Surface((LW, LH))
 clock = pygame.time.Clock()
 HI_FILE = os.path.join(SAVES_DIR, "ax_hiscore.txt")
-SAVE_FILE = os.path.join(SAVES_DIR, "shayan_save.json")
+SAVE_FILE = os.path.join(BASE_DIR, "save.json")
 SETTINGS_FILE = os.path.join(SAVES_DIR, "ax_settings.json")
+_OLD_SAVE = os.path.join(SAVES_DIR, "shayan_save.json")
+if not os.path.isfile(SAVE_FILE) and os.path.isfile(_OLD_SAVE):
+    with open(_OLD_SAVE, "rb") as _fh:
+        _blob = _fh.read()
+    with open(SAVE_FILE, "wb") as _fh2:
+        _fh2.write(_blob)
+    try:
+        os.remove(_OLD_SAVE)
+    except OSError:
+        pass
 
 VOL = 1.0
 
@@ -85,8 +95,7 @@ def save_settings():
 OUT = (14, 10, 24)
 WHITE = (255, 255, 255)
 
-# JetBrains Mono Bold for crisp UI text
-_JET_FONT_PATH = os.path.join(FONTS_DIR, "JetBrainsMono-Bold.ttf")
+_PIX_FONT_PATH = os.path.join(FONTS_DIR, "PixelifySans-Regular.ttf")
 
 
 # ----------------------------------------------------------------- helpers
@@ -155,27 +164,28 @@ _fonts = {}
 _pfonts = {}
 
 
+def _pix(sz):
+    if os.path.isfile(_PIX_FONT_PATH):
+        try:
+            f = pygame.font.Font(_PIX_FONT_PATH, max(6, int(round(sz * 0.8))))
+            f.set_anti_alias(False)
+            return f
+        except Exception:
+            pass
+    return pygame.font.Font(None, sz)
+
+
 def font(sz):
-    """JetBrains Mono renders larger than pygame's default font, so we scale size down."""
     key = sz
     if key not in _fonts:
-        if os.path.isfile(_JET_FONT_PATH):
-            try:
-                # ~0.72 keeps visual size close to the old default Font(None, sz)
-                scaled = max(9, int(round(sz * 0.72)))
-                _fonts[key] = pygame.font.Font(_JET_FONT_PATH, scaled)
-            except Exception:
-                _fonts[key] = pygame.font.Font(None, sz)
-        else:
-            _fonts[key] = pygame.font.Font(None, sz)
+        _fonts[key] = _pix(sz)
     return _fonts[key]
 
 
 def pfont(sz):
-    """Default pixel font, kept for the in-game pixel-style canvas labels."""
     key = sz
     if key not in _pfonts:
-        _pfonts[key] = pygame.font.Font(None, sz)
+        _pfonts[key] = _pix(sz)
     return _pfonts[key]
 
 
@@ -752,6 +762,7 @@ class Room:
         self.shop = None
         self.has_lava = False
         self.torches = []
+        self.grass = []
         self.bg = None
         self._flow_key = None
         self._flow = None
@@ -1006,18 +1017,23 @@ class Room:
                     if dt == 7:
                         col = th["f1"]
                         pygame.draw.rect(bg, col, (px, py, T, T))
-                        for gi in range(5):
+                        for gi in range(8):
                             sx_ = px + ((h >> gi * 2) & 15)
                             sy_ = py + ((h >> gi * 2 + 1) & 15)
-                            pygame.draw.rect(bg, shade(col, 0.78), (sx_, sy_, 1, 1))
-                            pygame.draw.rect(bg, shade(col, 1.28), (sx_ + 3, sy_ + 2, 1, 1))
-                        for gi in range(4):
+                            pygame.draw.rect(bg, shade(col, 0.72 + 0.12 * (gi % 3)), (sx_, sy_, 1, 1))
+                            pygame.draw.rect(bg, shade(col, 1.18 + 0.16 * (gi % 2)), (sx_ + 5, sy_ + 3, 1, 1))
+                        for gi in range(6):
                             bx_ = px + ((h >> gi * 3) & 15)
                             by_ = py + ((h >> gi * 3 + 2) & 15)
-                            pygame.draw.line(bg, shade(dc, 0.9 + 0.35 * (gi % 2)), (bx_, by_ + 3), (bx_ + 1, by_), 1)
-                        if h % 13 == 0:
-                            fx_ = px + h % 10
-                            fy_ = py + h % 9
+                            pygame.draw.line(bg, shade(dc, 0.8 + 0.4 * (gi % 2)), (bx_, by_ + 3), (bx_ + 1, by_), 1)
+                        if h % 7 == 0:
+                            tx_ = px + (h >> 3) % 13
+                            ty_ = py + (h >> 5) % 13
+                            pygame.draw.rect(bg, shade(col, 0.6), (tx_, ty_, 2, 1))
+                            pygame.draw.rect(bg, shade(col, 0.66), (tx_ + 1, ty_ + 1, 2, 1))
+                        if h % 10 == 0:
+                            fx_ = px + h % 11
+                            fy_ = py + h % 8
                             mc = th.get("msh", (140, 235, 110))
                             pygame.draw.line(bg, shade(mc, 0.75), (fx_, fy_ + 2), (fx_, fy_), 1)
                             pygame.draw.rect(bg, mc, (fx_, fy_, 1, 2))
@@ -1141,6 +1157,7 @@ class Room:
                         pygame.draw.rect(bg, shade(th["cap"], 1.7), (px, py, 2, T))
         # room-kind floor marks
         mid = (CX * T + 8, CY * T + 8)
+        bdt = th.get("decotype", 0)
         if self.kind == "start":
             pygame.draw.circle(bg, th["grid"], mid, 38, 2)
             pygame.draw.circle(bg, th["grid"], mid, 22, 1)
@@ -1154,19 +1171,77 @@ class Room:
             pygame.draw.rect(bg, (200, 160, 70), (mid[0] - 22, mid[1] - 40, 44, 84), 2)
             pygame.draw.circle(bg, (60, 140, 90), mid, 40, 2)
         elif self.kind == "boss":
-            pygame.draw.circle(bg, (130, 40, 70), mid, 60, 2)
-            pygame.draw.circle(bg, (100, 30, 60), mid, 44, 1)
-            for i in range(8):
-                a = i * math.pi / 4
-                pygame.draw.line(bg, (100, 30, 60), (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)),
-                                 (mid[0] + int(math.cos(a) * 60), mid[1] + int(math.sin(a) * 60)), 1)
+            if bdt == 7:
+                pygame.draw.circle(bg, (110, 190, 90), mid, 58, 2)
+                pygame.draw.circle(bg, (85, 165, 75), mid, 46, 1)
+                for i in range(12):
+                    a = i * math.pi / 6
+                    pygame.draw.circle(bg, (250, 235, 160), (mid[0] + int(math.cos(a) * 30), mid[1] + int(math.sin(a) * 30)), 8)
+                pygame.draw.circle(bg, (255, 205, 105), mid, 19, 2)
+                pygame.draw.circle(bg, (255, 180, 75), mid, 10)
+            elif bdt == 8:
+                pygame.draw.circle(bg, (78, 22, 26), mid, 58, 2)
+                pygame.draw.circle(bg, (48, 12, 16), mid, 44, 1)
+                for i in range(8):
+                    a = i * math.pi / 4
+                    pygame.draw.line(bg, (210, 85, 45), (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)),
+                                     (mid[0] + int(math.cos(a) * 58), mid[1] + int(math.sin(a) * 58)), 1)
+                for i in range(12):
+                    a = i * math.pi / 6 + 0.3
+                    pygame.draw.rect(bg, (255, 150, 50), (mid[0] + int(math.cos(a) * 30) - 1, mid[1] + int(math.sin(a) * 30) - 1, 2, 2))
+                pygame.draw.circle(bg, (255, 110, 40), mid, 17, 2)
+                pygame.draw.circle(bg, (255, 200, 90), mid, 9)
+            elif bdt == 9:
+                pygame.draw.circle(bg, (235, 205, 120), mid, 58, 2)
+                pygame.draw.circle(bg, (255, 245, 205), mid, 44, 1)
+                for i in range(12):
+                    a = i * math.pi / 6
+                    pygame.draw.line(bg, (255, 235, 150), (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)),
+                                     (mid[0] + int(math.cos(a) * 58), mid[1] + int(math.sin(a) * 58)), 1)
+                for i in range(8):
+                    a = i * math.pi / 4 + 0.4
+                    pygame.draw.line(bg, (250, 240, 200), (mid[0] + int(math.cos(a) * 24), mid[1] + int(math.sin(a) * 24)),
+                                     (mid[0] + int(math.cos(a) * 36), mid[1] + int(math.sin(a) * 36)), 1)
+                pygame.draw.circle(bg, (255, 240, 180), mid, 17, 2)
+                pygame.draw.circle(bg, (255, 255, 230), mid, 8)
+            else:
+                pygame.draw.circle(bg, (130, 40, 70), mid, 60, 2)
+                pygame.draw.circle(bg, (100, 30, 60), mid, 44, 1)
+                for i in range(8):
+                    a = i * math.pi / 4
+                    pygame.draw.line(bg, (100, 30, 60), (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)),
+                                     (mid[0] + int(math.cos(a) * 60), mid[1] + int(math.sin(a) * 60)), 1)
         elif self.kind == "elite":
-            pygame.draw.circle(bg, (190, 155, 60), mid, 46, 2)
-            pygame.draw.circle(bg, (120, 95, 35), mid, 32, 1)
-            for i in range(6):
-                a = i * math.pi / 3
-                pygame.draw.line(bg, (120, 95, 35), (mid[0] + int(math.cos(a) * 32), mid[1] + int(math.sin(a) * 32)),
-                                 (mid[0] + int(math.cos(a) * 46), mid[1] + int(math.sin(a) * 46)), 1)
+            if bdt == 7:
+                pygame.draw.circle(bg, (110, 190, 90), mid, 44, 2)
+                for i in range(8):
+                    a = i * math.pi / 4
+                    pygame.draw.circle(bg, (250, 235, 160), (mid[0] + int(math.cos(a) * 24), mid[1] + int(math.sin(a) * 24)), 6)
+                pygame.draw.circle(bg, (255, 205, 105), mid, 11, 1)
+                pygame.draw.circle(bg, (255, 180, 75), mid, 5)
+            elif bdt == 8:
+                pygame.draw.circle(bg, (78, 22, 26), mid, 44, 2)
+                for i in range(6):
+                    a = i * math.pi / 3
+                    pygame.draw.line(bg, (210, 85, 45), (mid[0] + int(math.cos(a) * 32), mid[1] + int(math.sin(a) * 32)),
+                                     (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)), 1)
+                pygame.draw.circle(bg, (255, 110, 40), mid, 11, 1)
+                pygame.draw.circle(bg, (255, 200, 90), mid, 5)
+            elif bdt == 9:
+                pygame.draw.circle(bg, (235, 205, 120), mid, 44, 2)
+                for i in range(8):
+                    a = i * math.pi / 4
+                    pygame.draw.line(bg, (255, 235, 150), (mid[0] + int(math.cos(a) * 32), mid[1] + int(math.sin(a) * 32)),
+                                     (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)), 1)
+                pygame.draw.circle(bg, (255, 240, 180), mid, 11, 1)
+                pygame.draw.circle(bg, (255, 255, 230), mid, 5)
+            else:
+                pygame.draw.circle(bg, (190, 155, 60), mid, 46, 2)
+                pygame.draw.circle(bg, (120, 95, 35), mid, 32, 1)
+                for i in range(6):
+                    a = i * math.pi / 3
+                    pygame.draw.line(bg, (120, 95, 35), (mid[0] + int(math.cos(a) * 32), mid[1] + int(math.sin(a) * 32)),
+                                     (mid[0] + int(math.cos(a) * 46), mid[1] + int(math.sin(a) * 46)), 1)
         elif self.kind == "hub":
             pygame.draw.circle(bg, (232, 202, 112), mid, 42, 2)
             pygame.draw.circle(bg, (150, 130, 70), mid, 28, 1)
@@ -1179,6 +1254,18 @@ class Room:
             px, py = tx * T + 8, ty * T + 4
             pygame.draw.rect(bg, OUT, (px - 2, py + 2, 4, 6))
             pygame.draw.rect(bg, (120, 90, 60), (px - 1, py + 3, 2, 4))
+        if bdt == 7:
+            gr_rng = random.Random(self.seed ^ 0x9E3779B9)
+            for ty2 in range(3, RH - 1):
+                for tx2 in range(2, RW - 1):
+                    if self.t[ty2][tx2] == T_FLOOR and gr_rng.random() < 0.30:
+                        self.grass.append(dict(
+                            x=tx2 * T + gr_rng.randint(2, 13),
+                            y=ty2 * T + gr_rng.randint(6, 15),
+                            ph=gr_rng.random() * 6.283,
+                            ln=gr_rng.randint(8, 14),
+                            nb=gr_rng.choice((3, 4, 4, 5)),
+                            col=gr_rng.choice(((110, 215, 90), (130, 235, 110), (95, 195, 80)))))
         self.bg = bg
 
     def hit_crate(self, g, tx, ty, dmg):
@@ -4107,7 +4194,7 @@ class Game:
             data = self.snapshot()
             tmp = SAVE_FILE + ".tmp"
             with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(data, fh)
+                json.dump(data, fh, indent=2)
             os.replace(tmp, SAVE_FILE)
             self.save_info = dict(floor=data["floor"], score=data["score"])
             if not quiet:
@@ -5117,6 +5204,8 @@ class Game:
         for q in self.players:
             if q is not None and q.hp > 0:
                 dr.append((q.y + 6, 7, q, None))
+        for gr in r.grass:
+            dr.append((gr["y"], 9, gr, None))
         dr.sort(key=lambda d: d[0])
         for (key, kind, a, b) in dr:
             if kind == 0:
@@ -5133,6 +5222,8 @@ class Game:
                 self.draw_portal(c, a, cx, cy)
             elif kind == 8:
                 self.draw_npc(c, a, cx, cy)
+            elif kind == 9:
+                self.draw_grass_tuft(c, a, cx, cy, t)
             elif kind == 6:
                 a.draw(c, a.x - cx, a.y - cy, self)
             else:
@@ -5205,6 +5296,23 @@ class Game:
         for t_ in self.texts:
             ptext(c, t_[2], t_[0] - cx, t_[1] - cy, t_[4], 14)
         c.blit(self.vig, (0, 0))
+
+    def draw_grass_tuft(self, c, gr, cx, cy, t):
+        X, Y = int(gr["x"] - cx), int(gr["y"] - cy)
+        if -16 < X < LW + 16 and -16 < Y < LH + 16:
+            nb = gr.get("nb", 3)
+            ln = gr["ln"]
+            col = gr["col"]
+            pygame.draw.ellipse(c, shade(col, 0.35), (X - nb, Y, nb * 2 + 1, 4))
+            for i in range(nb):
+                bx = X - nb + i * 2
+                bend = (i - nb // 2) * 0.8
+                sw = math.sin(t * 0.07 + gr["ph"] + i * 0.7) * 1.8 + bend
+                tipx = int(bx + sw)
+                tipy = int(Y + 3 - ln * (0.85 + 0.15 * ((i * 7) % 3) / 2))
+                pygame.draw.line(c, shade(col, 0.8), (int(bx), Y + 3), (tipx, tipy), 1)
+                pygame.draw.line(c, col, (int(bx), Y + 2), (tipx, tipy), 1)
+                pygame.draw.rect(c, shade(col, 2.0), (tipx - 1, tipy - 1, 1, 2))
 
     def draw_npc(self, c, n, cx, cy):
         X, Y = int(n["x"] - cx), int(n["y"] - cy)
