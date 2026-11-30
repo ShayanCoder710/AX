@@ -746,6 +746,7 @@ class Room:
         self.t = [row[:] for row in self.base]
         self.visited = False
         self.state = "idle" if kind in ("combat", "boss", "elite") else "done"
+        self.boss_variant = None
         self.timer = 0
         self.wave = 0
         self.waves_total = 2
@@ -865,7 +866,9 @@ class Room:
                               "lava", "river", "cross", "arena", "checker", "islands", "serpentine",
                               "gates", "craters", "maze"])
         elif self.kind == "boss":
-            pat = rng.choice(["corners", "lava", "arena", "gates", "islands"])
+            variant = (floor - 1) % len(BOSSES)
+            self.boss_variant = variant
+            pat = "boss%d" % variant
         elif self.kind == "elite":
             pat = rng.choice(["corners", "arena", "lava", "checker", "craters", "gates"])
         else:
@@ -969,6 +972,67 @@ class Room:
                     put(xx, rng.randint(9, 11), 1, 1, T_PILLAR)
             put(4, 12, 1, 1, T_GAS)
             put(RW - 5, 5, 1, 1, T_GAS)
+        elif pat == "boss0":
+            for (xx, yy) in ((6, 4), (22, 4), (6, 11), (22, 11)):
+                put(xx, yy, 2, 2, T_PILLAR)
+            for (xx, yy) in ((11, 5), (18, 11)):
+                put(xx, yy, 1, 1, T_PILLAR)
+            put(14, 12, 1, 1, T_CRATE)
+            put(13, 5, 1, 1, T_CRATE)
+        elif pat == "boss1":
+            for (xx, yy) in ((5, 4), (24, 5), (8, 12), (21, 11), (15, 3)):
+                put(xx, yy, 2, 1, T_PILLAR)
+            for (xx, yy) in ((7, 8), (22, 8), (15, 12)):
+                put(xx, yy, 1, 1, T_GAS)
+            put(10, 5, 2, 1, T_LAVA)
+            put(18, 11, 2, 1, T_LAVA)
+        elif pat == "boss2":
+            for xx in list(range(4, 13)) + list(range(17, 26)):
+                put(xx, 5, 1, 1, T_PILLAR)
+                put(xx, 11, 1, 1, T_PILLAR)
+            put(14, 4, 2, 1, T_CRATE)
+            put(14, 12, 2, 1, T_CRATE)
+            put(5, 8, 1, 1, T_GAS)
+            put(24, 8, 1, 1, T_GAS)
+        elif pat == "boss3":
+            for i in range(20):
+                a = i * math.pi / 10
+                xx = int(round(15 + 5 * math.cos(a)))
+                yy = int(round(8 + 3 * math.sin(a)))
+                if i in (8, 9):
+                    continue
+                put(xx, yy, 1, 1, T_PILLAR)
+            put(13, 6, 1, 1, T_CRATE)
+            put(17, 10, 1, 1, T_CRATE)
+        elif pat == "boss4":
+            for i in range(24):
+                a = i * math.pi / 12
+                xx = int(round(15 + 3 * 1.7 * math.cos(a)))
+                yy = int(round(8 + 3 * math.sin(a)))
+                if i % 6 != 3:
+                    put(xx, yy, 1, 1, T_PILLAR)
+            for i in range(24):
+                a = i * math.pi / 12
+                xx = int(round(15 + 6 * 1.7 * math.cos(a)))
+                yy = int(round(8 + 6 * math.sin(a)))
+                if i % 8 != 4:
+                    put(xx, yy, 1, 1, T_PILLAR)
+            for (xx, yy) in ((15, 4), (15, 12)):
+                put(xx, yy, 1, 1, T_GAS)
+        elif pat == "boss5":
+            for (xx, yy) in ((4, 4), (24, 4), (4, 11), (24, 11)):
+                put(xx, yy, 2, 2, T_PILLAR)
+            for (xx, yy) in ((11, 6), (18, 6), (11, 10), (18, 10)):
+                put(xx, yy, 1, 1, T_CRATE)
+            for (xx, yy) in ((8, 8), (21, 8)):
+                put(xx, yy, 1, 1, T_GAS)
+        elif pat == "boss6":
+            put(5, 5, 3, 2, T_LAVA)
+            put(20, 9, 3, 2, T_LAVA)
+            put(13, 11, 4, 1, T_LAVA)
+            for (xx, yy) in ((9, 3), (18, 3)):
+                put(xx, yy, 2, 2, T_PILLAR)
+            put(15, 4, 1, 1, T_GAS)
         if self.kind in ("combat", "boss", "elite"):
             for _ in range(rng.randint(2, 5)):
                 put(rng.randint(2, RW - 3), rng.randint(3, RH - 3), 1, 1, T_CRATE)
@@ -1168,50 +1232,70 @@ class Room:
             pygame.draw.rect(bg, (200, 160, 70), (mid[0] - 22, mid[1] - 40, 44, 84), 2)
             pygame.draw.circle(bg, (60, 140, 90), mid, 40, 2)
         elif self.kind == "boss":
-            if bdt == 7:
-                pygame.draw.circle(bg, (168, 138, 90), mid, 58, 2)
-                pygame.draw.circle(bg, (148, 120, 76), mid, 44, 1)
-                for i in range(12):
-                    a = i * math.pi / 6
-                    pygame.draw.line(bg, (148, 120, 76), (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)),
-                                     (mid[0] + int(math.cos(a) * 58), mid[1] + int(math.sin(a) * 58)), 1)
-                for i in range(10):
-                    a = i * math.pi / 5 + 0.3
-                    pygame.draw.rect(bg, (120, 96, 60), (mid[0] + int(math.cos(a) * 26) - 1, mid[1] + int(math.sin(a) * 26) - 1, 2, 2))
-                pygame.draw.circle(bg, (235, 210, 158), mid, 18, 2)
-                pygame.draw.circle(bg, (200, 168, 110), mid, 9)
-            elif bdt == 8:
-                pygame.draw.circle(bg, (78, 22, 26), mid, 58, 2)
-                pygame.draw.circle(bg, (48, 12, 16), mid, 44, 1)
-                for i in range(8):
-                    a = i * math.pi / 4
-                    pygame.draw.line(bg, (210, 85, 45), (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)),
-                                     (mid[0] + int(math.cos(a) * 58), mid[1] + int(math.sin(a) * 58)), 1)
-                for i in range(12):
-                    a = i * math.pi / 6 + 0.3
-                    pygame.draw.rect(bg, (255, 150, 50), (mid[0] + int(math.cos(a) * 30) - 1, mid[1] + int(math.sin(a) * 30) - 1, 2, 2))
-                pygame.draw.circle(bg, (255, 110, 40), mid, 17, 2)
-                pygame.draw.circle(bg, (255, 200, 90), mid, 9)
-            elif bdt == 9:
-                pygame.draw.circle(bg, (235, 205, 120), mid, 58, 2)
-                pygame.draw.circle(bg, (255, 245, 205), mid, 44, 1)
-                for i in range(12):
-                    a = i * math.pi / 6
-                    pygame.draw.line(bg, (255, 235, 150), (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)),
-                                     (mid[0] + int(math.cos(a) * 58), mid[1] + int(math.sin(a) * 58)), 1)
-                for i in range(8):
+            bv = self.boss_variant if self.boss_variant is not None else 0
+            bdef = BOSSES[bv % len(BOSSES)]
+            bcol = bdef["col"]
+            bglow = bdef["glow"]
+            dark = shade(bcol, 0.45)
+            if bv == 0:
+                for tri in (0, math.pi):
+                    poly = [(mid[0] + int(math.cos(tri + i * 2.094) * 42), mid[1] + int(math.sin(tri + i * 2.094) * 42)) for i in range(3)]
+                    pygame.draw.polygon(bg, bcol, poly)
+                    pygame.draw.polygon(bg, bglow, poly, 1)
+                for (xx, yy) in ((mid[0] - 52, mid[1] - 30), (mid[0] + 52, mid[1] + 30)):
+                    pygame.draw.circle(bg, bcol, (xx, yy), 8, 1)
+                    pygame.draw.circle(bg, bglow, (xx, yy), 3)
+                pygame.draw.circle(bg, bglow, mid, 6)
+            elif bv == 1:
+                pygame.draw.circle(bg, bcol, mid, 54, 2)
+                pygame.draw.circle(bg, shade(bcol, 0.7), mid, 40, 1)
+                for i in range(4):
+                    a = i * math.pi / 2 + 0.785
+                    pygame.draw.circle(bg, shade(bcol, 0.6), (mid[0] + int(math.cos(a) * 66), mid[1] + int(math.sin(a) * 66)), 6, 1)
+                for i in range(6):
+                    a = i * math.pi / 3
+                    pygame.draw.line(bg, bcol, (mid[0] + int(math.cos(a) * 40), mid[1] + int(math.sin(a) * 40)),
+                                     (mid[0] + int(math.cos(a) * 54), mid[1] + int(math.sin(a) * 54)), 1)
+                pygame.draw.circle(bg, bglow, mid, 12, 2)
+                pygame.draw.circle(bg, bglow, mid, 5)
+            elif bv == 2:
+                for off in (-34, 0, 34):
+                    pts = [(mid[0] + off - 22, mid[1] - 34 + off // 2), (mid[0] + off + 22, mid[1] + off), (mid[0] + off - 22, mid[1] + 34 + off // 2)]
+                    pygame.draw.lines(bg, bcol, False, pts, 2)
+                    pygame.draw.lines(bg, bglow, False, [(p[0] + 4, p[1]) for p in pts], 1)
+                for yy in range(mid[1] - 40, mid[1] + 41, 8):
+                    pygame.draw.line(bg, dark, (mid[0] - 60, yy), (mid[0] - 40, yy), 1)
+                pygame.draw.circle(bg, bglow, mid, 8, 2)
+            elif bv == 3:
+                for i in range(4):
                     a = i * math.pi / 4 + 0.4
-                    pygame.draw.line(bg, (250, 240, 200), (mid[0] + int(math.cos(a) * 24), mid[1] + int(math.sin(a) * 24)),
-                                     (mid[0] + int(math.cos(a) * 36), mid[1] + int(math.sin(a) * 36)), 1)
-                pygame.draw.circle(bg, (255, 240, 180), mid, 17, 2)
-                pygame.draw.circle(bg, (255, 255, 230), mid, 8)
-            else:
-                pygame.draw.circle(bg, (130, 40, 70), mid, 60, 2)
-                pygame.draw.circle(bg, (100, 30, 60), mid, 44, 1)
+                    pygame.draw.line(bg, bcol, (mid[0] + int(math.cos(a) * 54), mid[1] + int(math.sin(a) * 54)),
+                                     (mid[0] - int(math.cos(a) * 54), mid[1] - int(math.sin(a) * 54)), 2)
+                pygame.draw.polygon(bg, bglow, [(mid[0], mid[1] - 16), (mid[0] + 16, mid[1]), (mid[0], mid[1] + 16), (mid[0] - 16, mid[1])], 2)
+                pygame.draw.circle(bg, bcol, mid, 4)
+            elif bv == 4:
+                for r in (16, 30, 46):
+                    pygame.draw.arc(bg, bcol, (mid[0] - r, mid[1] - r, r * 2, r * 2), 0.4 * 3.14159, 1.6 * 3.14159, 2)
+                    pygame.draw.arc(bg, dark, (mid[0] - r, mid[1] - r, r * 2, r * 2), 1.5 * 3.14159, 2.7 * 3.14159, 1)
+                pygame.draw.ellipse(bg, bcol, (mid[0] - 10, mid[1] - 6, 20, 12), 2)
+                pygame.draw.circle(bg, bglow, mid, 4)
+            elif bv == 5:
+                for r in (54, 38, 24):
+                    pygame.draw.circle(bg, bcol, mid, r, 3)
                 for i in range(8):
                     a = i * math.pi / 4
-                    pygame.draw.line(bg, (100, 30, 60), (mid[0] + int(math.cos(a) * 44), mid[1] + int(math.sin(a) * 44)),
-                                     (mid[0] + int(math.cos(a) * 60), mid[1] + int(math.sin(a) * 60)), 1)
+                    pygame.draw.line(bg, shade(bcol, 0.7), (mid[0] + int(math.cos(a) * 54), mid[1] + int(math.sin(a) * 54)),
+                                     (mid[0] + int(math.cos(a) * 66), mid[1] + int(math.sin(a) * 66)), 1)
+                pygame.draw.circle(bg, bglow, mid, 10, 2)
+            else:
+                for yy in (-40, -20, 20, 40):
+                    pts = []
+                    for xx in range(-60, 61, 6):
+                        pts.append((mid[0] + xx, mid[1] + yy + int(math.sin((xx + yy) * 0.22) * 6)))
+                    pygame.draw.lines(bg, bcol, False, pts, 1)
+                for (xx, yy) in ((mid[0] - 40, mid[1] - 8), (mid[0] + 30, mid[1] + 14), (mid[0] - 10, mid[1] + 34)):
+                    pygame.draw.circle(bg, bglow, (xx, yy), 5, 1)
+                pygame.draw.circle(bg, bcol, mid, 12, 2)
         elif self.kind == "elite":
             if bdt == 7:
                 pygame.draw.circle(bg, (168, 138, 90), mid, 44, 2)
