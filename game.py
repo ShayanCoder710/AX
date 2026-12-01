@@ -2140,12 +2140,16 @@ def biome_of(f):
 
 BOSS_BIOME = {"desert": 7, "celestial": 8, "inferno": 9}
 THEME_BOSS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+CYCLE_THEMES = [6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5]
+
+def cycle_theme(f):
+    return CYCLE_THEMES[((f - 7) // 2) % 13]
 
 def boss_variant_for(f):
     bm = biome_of(f)
     if bm in BOSS_BIOME:
         return BOSS_BIOME[bm]
-    return THEME_BOSS[(f - 1) % 13]
+    return THEME_BOSS[cycle_theme(f)]
 
 
 DIRS8 = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -4019,7 +4023,7 @@ class Game:
         elif fn <= 6:
             th_i = 14
         else:
-            th_i = (fn - 1) % 13
+            th_i = cycle_theme(fn)
         self.theme = THEMES[th_i]
         random.seed(self.floor_seed)
         chain = [((0, 0), (1, 0)), ((1, 0), (1, -1)), ((1, -1), (1, -2)), ((1, 0), (2, 0)),
