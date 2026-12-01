@@ -6565,16 +6565,18 @@ def _save_cookie(cookie):
 
 
 def _solve_waf():
-    text = _http(None, None, 20.0)
-    hexes = re.findall(r'toNumbers\("([0-9a-f]+)"\)', text)
-    if len(hexes) < 3:
-        return None
-    try:
-        cookie = _waf_aes_cbc(bytes.fromhex(hexes[2]), bytes.fromhex(hexes[0]), bytes.fromhex(hexes[1])).hex()
-    except (ValueError, IndexError):
-        return None
-    _save_cookie(cookie)
-    return cookie
+    for _ in range(5):
+        text = _http(None, None, 20.0)
+        hexes = re.findall(r'toNumbers\("([0-9a-f]+)"\)', text)
+        if len(hexes) >= 3:
+            try:
+                cookie = _waf_aes_cbc(bytes.fromhex(hexes[2]), bytes.fromhex(hexes[0]), bytes.fromhex(hexes[1])).hex()
+                _save_cookie(cookie)
+                return cookie
+            except (ValueError, IndexError):
+                pass
+        time.sleep(0.4)
+    return None
 
 
 class _Session:
@@ -6620,16 +6622,17 @@ def _http(body, cookie, timeout):
 
 def _post(params, timeout=8.0):
     body = urllib.parse.urlencode(params).encode("utf-8")
-    cookie = _load_cookie()
+    cookie = _load_cookie() or _solve_waf()
+    if not cookie:
+        raise RuntimeError("relay unreachable")
     for _ in range(3):
         text = _http(body, cookie, timeout)
         try:
             return json.loads(text)
         except (ValueError, TypeError):
-            solved = _solve_waf()
-            if not solved:
+            cookie = _solve_waf()
+            if not cookie:
                 raise RuntimeError("relay unreachable")
-            cookie = solved
     raise RuntimeError("relay unreachable")
 
 
