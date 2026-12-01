@@ -2575,6 +2575,8 @@ class Enemy:
                 self.state, self.st = "idle", 0
 
     def ai_boss(self, g, p, room, dx, dy, dist):
+        if self.state in ("move", ""):
+            self.state, self.st = "idle", 0
         hpf = self.hp / self.max_hp
         ph = 1 if hpf > 0.66 else (2 if hpf > 0.33 else 3)
         if ph > self.phase:
@@ -2679,7 +2681,7 @@ class Enemy:
                 move_ent(room, self, vx * sp, vy * sp, True)
             else:
                 self.walk(g, vx * sp, vy * sp)
-            if self.st > max(26, 64 - ph * 12):
+            if self.st > max(16, 40 - ph * 8):
                 uniq = []
                 for atk in self.bpool:
                     if atk not in uniq:
@@ -4116,7 +4118,7 @@ class Game:
             b = BOSSES[var]
             e = Enemy("boss", CX * T + 8, CY * T + 8 - 40, self.floor, mini=mini, variant=var)
             r.enemies.append(e)
-            e.spawn_t = 50
+            e.spawn_t = 26
             self.show_banner(b["name"])
             if mini:
                 for i in range(3):
