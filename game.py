@@ -421,6 +421,15 @@ BOSSES = [
     dict(name="SILTOTH", col=(45, 100, 120), glow=(120, 235, 255), hp=1.4, spd=0.50,
          style="kite", sig="acid",
          pool=("acid", "spiral", "aimed", "summon"), summon=("spitter", "swarmer", "grunt"), summons=3),
+    dict(name="KHORVAK", col=(206, 168, 96), glow=(255, 210, 120), hp=1.7, spd=0.34,
+         style="tank", sig="pound", cdmg=30,
+         pool=("pound", "aimed", "ring", "summon"), summon=("grunt", "swarmer"), summons=3),
+    dict(name="STELLARA", col=(205, 214, 245), glow=(175, 200, 255), hp=1.5, spd=0.52,
+         style="caster", sig="meteor",
+         pool=("meteor", "ring", "aimed", "summon"), summon=("swarmer", "spitter"), summons=3),
+    dict(name="MAGVETH", col=(168, 58, 40), glow=(255, 130, 50), hp=1.6, spd=0.44,
+         style="rush", sig="charge2", cdmg=28,
+         pool=("charge2", "aimed", "ring", "summon"), summon=("boomer", "grunt"), summons=3),
 ]
 
 WEAPONS = [
@@ -866,7 +875,7 @@ class Room:
                               "lava", "river", "cross", "arena", "checker", "islands", "serpentine",
                               "gates", "craters", "maze"])
         elif self.kind == "boss":
-            variant = (floor - 1) % len(BOSSES)
+            variant = boss_variant_for(floor)
             self.boss_variant = variant
             pat = "boss%d" % variant
         elif self.kind == "elite":
@@ -1033,6 +1042,24 @@ class Room:
             for (xx, yy) in ((9, 3), (18, 3)):
                 put(xx, yy, 2, 2, T_PILLAR)
             put(15, 4, 1, 1, T_GAS)
+        elif pat == "boss7":
+            for (xx, yy) in ((6, 4), (22, 4), (6, 12), (22, 12), (13, 3), (13, 14)):
+                put(xx, yy, 2, 2, T_PILLAR)
+            for _ in range(3):
+                put(rng.randint(9, 20), rng.randint(6, 11), 1, 1, T_CRATE)
+            put(9, 13, 1, 1, T_GAS)
+        elif pat == "boss8":
+            for (xx, yy) in ((15, 3), (7, 6), (23, 6), (7, 12), (23, 12), (15, 14)):
+                put(xx, yy, 1, 1, T_PILLAR)
+            put(11, 9, 1, 1, T_CRATE)
+            put(19, 9, 1, 1, T_CRATE)
+            put(15, 11, 1, 1, T_GAS)
+        elif pat == "boss9":
+            put(11, 7, 8, 4, T_LAVA)
+            for (xx, yy) in ((5, 4), (24, 4), (5, 13), (24, 13), (15, 3)):
+                put(xx, yy, 2, 2, T_PILLAR)
+            put(9, 5, 1, 1, T_GAS)
+            put(21, 12, 1, 1, T_GAS)
         if self.kind in ("combat", "boss", "elite"):
             for _ in range(rng.randint(2, 5)):
                 put(rng.randint(2, RW - 3), rng.randint(3, RH - 3), 1, 1, T_CRATE)
@@ -1237,6 +1264,51 @@ class Room:
             bcol = bdef["col"]
             bglow = bdef["glow"]
             dark = shade(bcol, 0.45)
+            if bv == 7:
+                for rr in (78, 58, 38):
+                    for a in range(15, 360, 30):
+                        x0 = mid[0] + int(math.cos(math.radians(a)) * rr)
+                        y0 = mid[1] + int(math.sin(math.radians(a)) * rr)
+                        x1 = mid[0] + int(math.cos(math.radians(a + 18)) * rr)
+                        y1 = mid[1] + int(math.sin(math.radians(a + 18)) * rr)
+                        pygame.draw.line(bg, bcol, (x0, y0), (x1, y1), 2)
+                pygame.draw.ellipse(bg, bglow, (mid[0] - 18, mid[1] - 18, 36, 36), 2)
+                pygame.draw.circle(bg, shade(bglow, 0.9), (mid[0], mid[1]), 7)
+                for a in range(0, 360, 45):
+                    x0 = mid[0] + int(math.cos(math.radians(a)) * 24)
+                    y0 = mid[1] + int(math.sin(math.radians(a)) * 24)
+                    x1 = mid[0] + int(math.cos(math.radians(a)) * 34)
+                    y1 = mid[1] + int(math.sin(math.radians(a)) * 34)
+                    pygame.draw.line(bg, shade(bglow, 0.8), (x0, y0), (x1, y1), 2)
+            elif bv == 8:
+                for rr in (80, 46):
+                    pygame.draw.ellipse(bg, shade(bcol, 0.7), (mid[0] - rr, mid[1] - rr, rr * 2, rr * 2), 1)
+                star = []
+                for i in range(10):
+                    ang = math.radians(-90 + i * 36)
+                    rr = 34 if i % 2 == 0 else 14
+                    star.append((mid[0] + int(math.cos(ang) * rr), mid[1] + int(math.sin(ang) * rr)))
+                pygame.draw.polygon(bg, bglow, star, 2)
+                for i in range(6):
+                    ang = math.radians(i * 60)
+                    pygame.draw.circle(bg, shade(bglow, 0.9), (mid[0] + int(math.cos(ang) * 66), mid[1] + int(math.sin(ang) * 66)), 3)
+            elif bv == 9:
+                for rr in (80, 60):
+                    for a in range(30, 360, 45):
+                        x0 = mid[0] + int(math.cos(math.radians(a)) * rr)
+                        y0 = mid[1] + int(math.sin(math.radians(a)) * rr)
+                        x1 = mid[0] + int(math.cos(math.radians(a + 30)) * rr)
+                        y1 = mid[1] + int(math.sin(math.radians(a + 30)) * rr)
+                        pygame.draw.line(bg, shade(bcol, 0.8), (x0, y0), (x1, y1), 2)
+                flame = [(mid[0], mid[1] - 30), (mid[0] + 16, mid[1] - 8), (mid[0] + 8, mid[1] + 22),
+                         (mid[0], mid[1] + 30), (mid[0] - 8, mid[1] + 22), (mid[0] - 16, mid[1] - 8)]
+                pygame.draw.polygon(bg, bglow, flame, 2)
+                for a in range(0, 360, 30):
+                    x0 = mid[0] + int(math.cos(math.radians(a)) * 36)
+                    y0 = mid[1] + int(math.sin(math.radians(a)) * 36)
+                    x1 = mid[0] + int(math.cos(math.radians(a)) * 46)
+                    y1 = mid[1] + int(math.sin(math.radians(a)) * 46)
+                    pygame.draw.line(bg, shade(bglow, 0.85), (x0, y0), (x1, y1), 2)
             if bv == 0:
                 for tri in (0, math.pi):
                     poly = [(mid[0] + int(math.cos(tri + i * 2.094) * 42), mid[1] + int(math.sin(tri + i * 2.094) * 42)) for i in range(3)]
@@ -1783,6 +1855,14 @@ def biome_of(f):
     if f in (5, 6):
         return "inferno"
     return None
+
+BOSS_BIOME = {"desert": 7, "celestial": 8, "inferno": 9}
+
+def boss_variant_for(f):
+    bm = biome_of(f)
+    if bm in BOSS_BIOME:
+        return BOSS_BIOME[bm]
+    return (f - 1) % 7
 
 
 DIRS8 = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -3314,7 +3394,7 @@ class Enemy:
 
     def draw_boss(self, c, X, Y, g, C):
         t = self.t
-        v = self.variant % 7
+        v = self.variant % len(BOSSES)
         base = self.bcol
         glowc = self.bglow
         m = 0.72 if self.mini else 1.0
@@ -3384,6 +3464,33 @@ class Enemy:
                 dx_ = hx + 2 + i * (hw_ - 4) // 3
                 pygame.draw.polygon(c, C(shade(base, 0.55)), [(dx_ - 1, hy + hh_), (dx_, hy + hh_ + 5), (dx_ + 1, hy + hh_)])
             glow(c, X + int(6 * m), hy + hh_, 7, glowc, 90)
+        elif v == 7:
+            rect_o(c, C(shade(base, 1.35)), X - bw // 2 - 10, Y - 16 + bob, aw + 5, ah + 3)
+            rect_o(c, C(shade(base, 1.35)), X + bw // 2 + 5, Y - 16 + bob, aw + 5, ah + 3)
+            for s_ in (-1, 1):
+                pygame.draw.line(c, C(shade(base, 1.15)), (X + s_ * int(6 * m), hy), (X + s_ * int(13 * m), hy - int(11 * m)), 2)
+                pygame.draw.line(c, C(shade(base, 0.8)), (X + s_ * int(8 * m), hy + 3), (X + s_ * int(11 * m), hy + int(8 * m)), 2)
+            glow(c, X, hy + hh_, 8, glowc, 120)
+        elif v == 8:
+            for s_ in (-1, 1):
+                pygame.draw.polygon(c, C((240, 245, 255)),
+                                    [(X + s_ * int(6 * m), hy + 2), (X + s_ * int(16 * m), hy - 9),
+                                     (X + s_ * int(13 * m), hy + 5)])
+            pygame.draw.ellipse(c, C(glowc), (X - int(9 * m), hy - int(10 * m), int(18 * m), int(6 * m)), 1)
+            for i in range(3):
+                sx = X + int(math.cos(self.t * 0.1 + i * 2.1) * int(10 * m))
+                sy = hy - int(4 * m) + int(math.sin(self.t * 0.1 + i * 2.1) * 3)
+                pygame.draw.circle(c, C(glowc), (sx, sy), 1)
+            glow(c, X, hy - 4, 9, glowc, 130)
+        elif v == 9:
+            for s_ in (-1, 1):
+                pygame.draw.polygon(c, C((255, 110, 50)),
+                                    [(X + s_ * int(5 * m), hy), (X + s_ * int(12 * m), hy - int(12 * m)),
+                                     (X + s_ * int(8 * m), hy + 3)])
+                pygame.draw.line(c, C((255, 180, 70)), (X + s_ * int(3 * m), hy + hh_),
+                                 (X + s_ * int(6 * m), hy + hh_ + 5), 2)
+            pygame.draw.line(c, C((255, 90, 30)), (X - int(4 * m), Y - 2 + bob), (X + int(4 * m), Y + 4 + bob), 1)
+            glow(c, X, hy + hh_, 9, glowc, 140)
         else:
             for s_ in (-1, 1):
                 pygame.draw.line(c, C(shade(base, 0.45)), (X + s_ * int(4 * m), hy + hh_ - 1),
@@ -3580,7 +3687,7 @@ class Game:
             elif r.kind in ("boss", "elite"):
                 r.waves_total = 1
             self.rooms[(gx, gy)] = r
-        self.boss_variant = (self.floor - 1) % len(BOSSES)
+        self.boss_variant = boss_variant_for(self.floor)
         self.ambient = []
         vt = self.theme["ambtype"]
         for i in range(20):
@@ -4005,7 +4112,7 @@ class Game:
         used = []
         if r.kind in ("boss", "elite"):
             mini = r.kind == "elite"
-            var = self.boss_variant if not mini else (self.boss_variant + 3) % len(BOSSES)
+            var = (self.boss_variant + 3) % 7 if mini and biome_of(self.floor) is None else self.boss_variant
             b = BOSSES[var]
             e = Enemy("boss", CX * T + 8, CY * T + 8 - 40, self.floor, mini=mini, variant=var)
             r.enemies.append(e)
