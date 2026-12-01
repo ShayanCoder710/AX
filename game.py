@@ -2151,6 +2151,22 @@ def boss_variant_for(f):
         return BOSS_BIOME[bm]
     return THEME_BOSS[cycle_theme(f)]
 
+CYCLE_PAL = {
+    0:  dict(body=(104, 96, 150),  dark=(58, 52, 96),  limb=(134, 124, 180), acc=(196, 182, 240), glow=(150, 132, 232), eye=(236, 224, 255)),
+    1:  dict(body=(88, 150, 74),   dark=(48, 78, 40),  limb=(120, 182, 92),  acc=(198, 236, 140), glow=(120, 206, 86),  eye=(236, 255, 196)),
+    2:  dict(body=(168, 118, 96),  dark=(84, 56, 48),  limb=(200, 150, 120), acc=(255, 180, 90),  glow=(255, 140, 60),  eye=(255, 208, 130)),
+    3:  dict(body=(150, 196, 236), dark=(84, 120, 170),limb=(196, 228, 255), acc=(236, 250, 255), glow=(176, 220, 255), eye=(255, 255, 255)),
+    4:  dict(body=(150, 150, 110), dark=(76, 76, 56),  limb=(182, 182, 140), acc=(224, 214, 150), glow=(196, 196, 148), eye=(244, 236, 184)),
+    5:  dict(body=(96, 66, 150),   dark=(50, 32, 82),  limb=(128, 86, 180),  acc=(206, 150, 255), glow=(156, 90, 236),  eye=(240, 196, 255)),
+    6:  dict(body=(96, 178, 128),  dark=(50, 96, 64),  limb=(134, 198, 156), acc=(196, 244, 206), glow=(124, 216, 156), eye=(234, 255, 224)),
+    7:  dict(body=(64, 146, 168),  dark=(32, 76, 96),  limb=(96, 176, 196),  acc=(154, 230, 248), glow=(96, 186, 216),  eye=(216, 252, 255)),
+    8:  dict(body=(126, 126, 138), dark=(64, 64, 74),  limb=(158, 158, 170), acc=(214, 158, 98),  glow=(168, 148, 128), eye=(232, 194, 128)),
+    9:  dict(body=(158, 76, 208),  dark=(86, 40, 138), limb=(208, 118, 244), acc=(255, 98, 226),  glow=(226, 90, 255),  eye=(255, 156, 255)),
+    10: dict(body=(126, 196, 222), dark=(64, 116, 148),limb=(166, 230, 250), acc=(230, 255, 255), glow=(156, 230, 255), eye=(255, 255, 255)),
+    11: dict(body=(222, 182, 86),  dark=(140, 108, 48),limb=(250, 216, 128), acc=(255, 240, 176), glow=(250, 210, 98),  eye=(255, 252, 228)),
+    12: dict(body=(206, 86, 56),   dark=(116, 44, 34), limb=(240, 138, 78),  acc=(255, 198, 98),  glow=(255, 118, 56),  eye=(255, 218, 130)),
+}
+
 
 DIRS8 = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
@@ -3154,6 +3170,7 @@ class Enemy:
             glow(c, X, Y, 18, (255, 210, 70), 110)
         mv = (t // 6) % 2
         bm = biome_of(self.floor)
+        P = CYCLE_PAL[cycle_theme(self.floor)] if self.floor >= 7 else None
         if k == "grunt" and bm == "desert":
             shadow(c, X, Y + 6)
             rect_o(c, C((150, 120, 78)), X - 3, Y + 2 - mv, 2, 4)
@@ -3176,24 +3193,30 @@ class Enemy:
                 pygame.draw.line(c, (255, 170, 70), (X, Y), (X + int(cs * 30), Y + int(sn * 30)), 1)
         elif k == "grunt":
             shadow(c, X, Y + 6)
-            rect_o(c, C((90, 30, 40)), X - 3, Y + 2 - mv, 2, 4)
-            rect_o(c, C((90, 30, 40)), X + 1, Y + 2 - (1 - mv), 2, 4)
+            ll = P["limb"] if P else (90, 30, 40)
+            bb = P["body"] if P else (210, 70, 80)
+            dd = P["dark"] if P else (125, 32, 48)
+            aa = P["acc"] if P else (240, 130, 130)
+            ee = P["eye"] if P else (255, 60, 60)
+            gg = P["glow"] if P else (255, 120, 50)
+            rect_o(c, C(ll), X - 3, Y + 2 - mv, 2, 4)
+            rect_o(c, C(ll), X + 1, Y + 2 - (1 - mv), 2, 4)
             wd = 0
             if self.state == "wind":
                 wd = 1 if t % 4 < 2 else 0
-            rect_o(c, C((210, 70, 80) if not wd else (255, 200, 80)), X - 5, Y - 5, 10, 8)
-            rect_o(c, C((125, 32, 48)), X - 4, Y - 9, 8, 5)
+            rect_o(c, C(bb) if not wd else (255, 200, 80), X - 5, Y - 5, 10, 8)
+            rect_o(c, C(dd), X - 4, Y - 9, 8, 5)
             pygame.draw.rect(c, (255, 240, 200), (X - 3 + int(cs * 1.5), Y - 8, 6, 2))
-            pygame.draw.rect(c, (255, 60, 60), (X - 1 + int(cs * 2.5), Y - 8, 2, 2))
-            pygame.draw.rect(c, C((240, 130, 130)), (X - 4, Y - 5, 8, 1))
-            pygame.draw.rect(c, C((255, 130, 60)), (X - 1, Y - 1, 2, 2))
-            glow(c, X, Y - 1, 5, (255, 120, 50), 50)
-            rect_o(c, C((150, 40, 50)), X - 8, Y - 3 + mv, 2, 4)
-            rect_o(c, C((150, 40, 50)), X + 6, Y - 3 + (1 - mv), 2, 4)
+            pygame.draw.rect(c, ee, (X - 1 + int(cs * 2.5), Y - 8, 2, 2))
+            pygame.draw.rect(c, C(aa), (X - 4, Y - 5, 8, 1))
+            pygame.draw.rect(c, C(gg), (X - 1, Y - 1, 2, 2))
+            glow(c, X, Y - 1, 5, gg, 50)
+            rect_o(c, C(ll), X - 8, Y - 3 + mv, 2, 4)
+            rect_o(c, C(ll), X + 6, Y - 3 + (1 - mv), 2, 4)
             line_o(c, C((120, 120, 140)), (X, Y - 9), (X, Y - 12), 1)
-            glow(c, X, Y - 12, 6, (255, 60, 60), 200)
+            glow(c, X, Y - 12, 6, ee, 200)
             if self.state == "wind":
-                pygame.draw.line(c, (255, 80, 60), (X, Y), (X + int(cs * 30), Y + int(sn * 30)), 1)
+                pygame.draw.line(c, gg, (X, Y), (X + int(cs * 30), Y + int(sn * 30)), 1)
         elif k == "gunner" and bm == "desert":
             shadow(c, X, Y + 6)
             rect_o(c, C((150, 120, 78)), X - 3, Y + 2 - mv, 2, 4)
@@ -3213,18 +3236,21 @@ class Enemy:
                 glow(c, X + cs * gl, Y + sn * gl, 8, col, 200)
         elif k == "gunner":
             shadow(c, X, Y + 6)
-            rect_o(c, C((40, 70, 110)), X - 3, Y + 2 - mv, 2, 4)
-            rect_o(c, C((40, 70, 110)), X + 1, Y + 2 - (1 - mv), 2, 4)
-            rect_o(c, C((70, 130, 200)), X - 4, Y - 5, 8, 8)
-            rect_o(c, C((50, 90, 150)), X - 4, Y - 9, 8, 5)
+            ll = P["limb"] if P else (40, 70, 110)
+            bb = P["body"] if P else (70, 130, 200)
+            dd = P["dark"] if P else (50, 90, 150)
+            rect_o(c, C(ll), X - 3, Y + 2 - mv, 2, 4)
+            rect_o(c, C(ll), X + 1, Y + 2 - (1 - mv), 2, 4)
+            rect_o(c, C(bb), X - 4, Y - 5, 8, 8)
+            rect_o(c, C(dd), X - 4, Y - 9, 8, 5)
             pygame.draw.rect(c, (140, 240, 255), (X - 3 + int(cs * 1.5), Y - 8, 6, 2))
-            pygame.draw.rect(c, C((140, 200, 255)), (X - 4, Y - 5, 8, 1))
+            pygame.draw.rect(c, C(P["acc"] if P else (140, 200, 255)), (X - 4, Y - 5, 8, 1))
             pygame.draw.rect(c, C((35, 60, 100)), (X - 3, Y - 2, 6, 2))
             gl = 8
-            line_o(c, C((90, 96, 120)), (X + cs * 3, Y - 1 + sn * 3), (X + cs * gl, Y - 1 + sn * gl), 3)
+            line_o(c, C(P["limb"] if P else (90, 96, 120)), (X + cs * 3, Y - 1 + sn * 3), (X + cs * gl, Y - 1 + sn * gl), 3)
             if self.state == "aim":
                 ang = self.lock if self.st >= 14 else face
-                col = (255, 60, 60) if self.st >= 14 else (255, 190, 80)
+                col = (P["glow"] if P else (255, 60, 60)) if self.st >= 14 else (P["acc"] if P else (255, 190, 80))
                 pygame.draw.line(c, col, (X, Y), (X + int(math.cos(ang) * 130), Y + int(math.sin(ang) * 130)), 1)
                 glow(c, X + cs * gl, Y + sn * gl, 8, col, 200)
         elif k == "stalker" and bm == "desert":
@@ -3262,17 +3288,20 @@ class Enemy:
                 pygame.draw.line(c, (255, 110, 60), (X, Y), (X + int(math.cos(self.lock) * 50), Y + int(math.sin(self.lock) * 50)), 1)
         elif k == "stalker":
             shadow(c, X, Y + 6)
+            bb = P["body"] if P else (120, 60, 190)
+            aa = P["acc"] if P else (255, 80, 120)
+            gg = P["glow"] if P else (170, 90, 255)
             if self.state == "dash":
-                glow(c, X, Y, 14, (170, 90, 255), 160)
+                glow(c, X, Y, 14, gg, 160)
             pts = [(X, Y - 9), (X + 5, Y - 1), (X, Y + 5), (X - 5, Y - 1)]
             pygame.draw.polygon(c, OUT, [(px_ + (1 if px_ > X else -1 if px_ < X else 0), py_ + (1 if py_ > Y - 1 else -1)) for px_, py_ in pts])
-            pygame.draw.polygon(c, C((120, 60, 190)), pts)
-            pygame.draw.rect(c, (255, 80, 120), (X - 3 + int(cs * 1.5), Y - 4, 6, 2))
-            line_o(c, C((170, 90, 220)), (X, Y + 5), (X + int(math.sin(t * 0.25) * 4), Y + 8), 1)
+            pygame.draw.polygon(c, C(bb), pts)
+            pygame.draw.rect(c, aa, (X - 3 + int(cs * 1.5), Y - 4, 6, 2))
+            line_o(c, C(P["limb"] if P else (170, 90, 220)), (X, Y + 5), (X + int(math.sin(t * 0.25) * 4), Y + 8), 1)
             for s in (-1, 1):
-                line_o(c, C((200, 200, 230)), (X + s * 3, Y - 1), (X + s * 8 + cs * 2, Y + 4 + sn * 2 - (3 if self.state == "wind" else 0)), 1)
+                line_o(c, C(P["dark"] if P else (200, 200, 230)), (X + s * 3, Y - 1), (X + s * 8 + cs * 2, Y + 4 + sn * 2 - (3 if self.state == "wind" else 0)), 1)
             if self.state == "wind":
-                pygame.draw.line(c, (255, 80, 120), (X, Y), (X + int(math.cos(self.lock) * 50), Y + int(math.sin(self.lock) * 50)), 1)
+                pygame.draw.line(c, aa, (X, Y), (X + int(math.cos(self.lock) * 50), Y + int(math.sin(self.lock) * 50)), 1)
         elif k == "boomer" and bm == "desert":
             shadow(c, X, Y + 6)
             capc = (190, 158, 100) if self.state != "fuse" or t % 8 < 4 else (245, 230, 190)
@@ -3293,18 +3322,19 @@ class Enemy:
         elif k == "boomer":
             shadow(c, X, Y + 6)
             r = 6 + (1 if (self.state == "fuse" and t % 6 < 3) else 0)
-            body = (255, 150, 40) if self.state != "fuse" or t % 8 < 4 else (255, 240, 200)
+            bb = P["body"] if P else (255, 150, 40)
+            body = bb if self.state != "fuse" or t % 8 < 4 else (255, 240, 200)
             circ_o(c, C(body), X, Y, r)
-            pygame.draw.rect(c, C((190, 80, 30)), (X - 3, Y - 1, 7, 2))
+            pygame.draw.rect(c, C(P["dark"] if P else (190, 80, 30)), (X - 3, Y - 1, 7, 2))
             pygame.draw.rect(c, (255, 240, 200), (X - 2, Y - 4, 2, 2))
             pygame.draw.rect(c, (60, 20, 10), (X - 3 + int(cs * 1.5), Y - 2, 6, 2))
             pygame.draw.rect(c, (255, 255, 255), (X - 3 + int(cs * 1.5), Y - 2, 2, 1))
-            line_o(c, C((120, 90, 60)), (X, Y - r), (X + 2, Y - r - 3), 1)
-            glow(c, X + 2, Y - r - 3, 6, (255, 220, 80), 220)
+            line_o(c, C(P["limb"] if P else (120, 90, 60)), (X, Y - r), (X + 2, Y - r - 3), 1)
+            glow(c, X + 2, Y - r - 3, 6, P["glow"] if P else (255, 220, 80), 220)
             if self.state == "fuse":
                 rr = int(34 * min(1.0, self.st / 42))
-                pygame.draw.circle(c, (255, 70, 50), (X, Y), 34, 1)
-                pygame.draw.circle(c, (255, 120, 60), (X, Y), max(2, rr), 1)
+                pygame.draw.circle(c, P["glow"] if P else (255, 70, 50), (X, Y), 34, 1)
+                pygame.draw.circle(c, P["body"] if P else (255, 120, 60), (X, Y), max(2, rr), 1)
         elif k == "bomber" and bm == "inferno":
             shadow(c, X, Y + 6, 0.9)
             charging = self.state == "dash"
@@ -3330,20 +3360,21 @@ class Enemy:
         elif k == "bomber":
             shadow(c, X, Y + 6, 0.9)
             charging = self.state == "dash"
-            body = (255, 200, 90) if charging else ((255, 120, 60) if (self.state == "wind" and t % 6 < 3) else (200, 70, 60))
+            bb = P["body"] if P else (200, 70, 60)
+            body = (P["acc"] if P else (255, 200, 90)) if charging else ((P["glow"] if P else (255, 120, 60)) if (self.state == "wind" and t % 6 < 3) else bb)
             for s_ in (-1, 1):
-                line_o(c, C((150, 60, 50)), (X + s_ * 4, Y - 2), (X + s_ * 8, Y - 6 - (2 if charging else 0)), 2)
+                line_o(c, C(P["limb"] if P else (150, 60, 50)), (X + s_ * 4, Y - 2), (X + s_ * 8, Y - 6 - (2 if charging else 0)), 2)
             circ_o(c, C(body), X, Y, 6)
             circ_o(c, C(shade(body, 0.6)), X, Y + 2, 3)
             pygame.draw.rect(c, (255, 240, 180) if charging else (255, 255, 220), (X - 3 + int(cs * 1.5), Y - 2, 6, 1))
-            pygame.draw.rect(c, (255, 90, 60), (X - 3 + int(cs * 1.5), Y, 6, 1))
-            line_o(c, C((255, 190, 80)), (X + 1, Y - 6), (X + 2, Y - 9), 1)
-            glow(c, X + 2, Y - 9, 5 + (2 if charging else 0), (255, 220, 90), 230)
+            pygame.draw.rect(c, P["eye"] if P else (255, 90, 60), (X - 3 + int(cs * 1.5), Y, 6, 1))
+            line_o(c, C(P["acc"] if P else (255, 190, 80)), (X + 1, Y - 6), (X + 2, Y - 9), 1)
+            glow(c, X + 2, Y - 9, 5 + (2 if charging else 0), P["glow"] if P else (255, 220, 90), 230)
             if charging:
-                pygame.draw.circle(c, (255, 160, 60), (X - int(cs * 5), Y - int(sn * 5)), 7, 1)
+                pygame.draw.circle(c, P["body"] if P else (255, 160, 60), (X - int(cs * 5), Y - int(sn * 5)), 7, 1)
             if self.state == "wind":
                 rr = int(46 * min(1.0, self.st / 20))
-                pygame.draw.line(c, (255, 140, 60), (X, Y), (X + int(math.cos(self.lock) * rr), Y + int(math.sin(self.lock) * rr)), 1)
+                pygame.draw.line(c, P["glow"] if P else (255, 140, 60), (X, Y), (X + int(math.cos(self.lock) * rr), Y + int(math.sin(self.lock) * rr)), 1)
         elif k == "spire" and bm == "celestial":
             shadow(c, X, Y + 8, 1.4)
             pygame.draw.ellipse(c, C((150, 130, 90)), (X - 11, Y + 4, 22, 5))
@@ -3362,16 +3393,16 @@ class Enemy:
                 pygame.draw.circle(c, (255, 140, 90), (X, Y - 4), 14, 1)
         elif k == "spire":
             shadow(c, X, Y + 8, 1.4)
-            pygame.draw.ellipse(c, C((45, 45, 65)), (X - 10, Y + 4, 20, 5))
-            pygame.draw.ellipse(c, C((70, 70, 100)), (X - 8, Y + 5, 16, 3))
-            rect_o(c, C((90, 90, 110)), X - 7, Y - 3, 14, 9)
-            rect_o(c, C((60, 60, 80)), X - 5, Y - 8, 10, 6)
-            pygame.draw.rect(c, C((120, 120, 150)), (X - 5, Y - 8, 10, 1))
+            pygame.draw.ellipse(c, C(P["dark"] if P else (45, 45, 65)), (X - 10, Y + 4, 20, 5))
+            pygame.draw.ellipse(c, C(P["dark"] if P else (70, 70, 100)), (X - 8, Y + 5, 16, 3))
+            rect_o(c, C(P["body"] if P else (90, 90, 110)), X - 7, Y - 3, 14, 9)
+            rect_o(c, C(P["dark"] if P else (60, 60, 80)), X - 5, Y - 8, 10, 6)
+            pygame.draw.rect(c, C(P["acc"] if P else (120, 120, 150)), (X - 5, Y - 8, 10, 1))
             ang = self.lock if self.state == "wind" else face
-            line_o(c, C((130, 130, 160)), (X, Y - 4), (X + math.cos(ang) * 10, Y - 4 + math.sin(ang) * 10), 3)
-            glow(c, X, Y - 5, 9, (255, 80, 120) if self.state == "wind" else (255, 180, 80), 200)
+            line_o(c, C(P["acc"] if P else (130, 130, 160)), (X, Y - 4), (X + math.cos(ang) * 10, Y - 4 + math.sin(ang) * 10), 3)
+            glow(c, X, Y - 5, 9, P["glow"] if P else ((255, 80, 120) if self.state == "wind" else (255, 180, 80)), 200)
             if self.state == "wind":
-                pygame.draw.circle(c, (255, 80, 80), (X, Y - 4), 14, 1)
+                pygame.draw.circle(c, P["glow"] if P else (255, 80, 80), (X, Y - 4), 14, 1)
         elif k == "aegis" and bm == "celestial":
             shadow(c, X, Y + 7, 1.3)
             rot = t * 0.05
@@ -3398,14 +3429,17 @@ class Enemy:
                 pygame.draw.circle(c, (255, 120, 90), (X + int(cs * 14), Y + int(sn * 14)), 4 + self.st // 6, 1)
         elif k == "aegis":
             shadow(c, X, Y + 7, 1.3)
-            rect_o(c, C((80, 80, 100)), X - 4, Y + 2 - mv, 3, 5)
-            rect_o(c, C((80, 80, 100)), X + 1, Y + 2 - (1 - mv), 3, 5)
-            rect_o(c, C((130, 140, 170)), X - 6, Y - 6, 12, 10)
-            pygame.draw.rect(c, C(shade((130, 140, 170), 1.35)), (X - 6, Y - 6, 12, 1))
-            rect_o(c, C((90, 100, 130)), X - 4, Y - 11, 8, 6)
-            pygame.draw.rect(c, C(shade((90, 100, 130), 1.45)), (X - 1, Y - 13, 2, 3))
-            pygame.draw.rect(c, (255, 200, 80), (X - 3 + int(cs * 1.5), Y - 9, 6, 2))
-            col = (255, 255, 255) if self.block_fx > 0 else (140, 210, 255)
+            ll = P["limb"] if P else (80, 80, 100)
+            bb = P["body"] if P else (130, 140, 170)
+            dd = P["dark"] if P else (90, 100, 130)
+            rect_o(c, C(ll), X - 4, Y + 2 - mv, 3, 5)
+            rect_o(c, C(ll), X + 1, Y + 2 - (1 - mv), 3, 5)
+            rect_o(c, C(bb), X - 6, Y - 6, 12, 10)
+            pygame.draw.rect(c, C(shade(bb, 1.35)), (X - 6, Y - 6, 12, 1))
+            rect_o(c, C(dd), X - 4, Y - 11, 8, 6)
+            pygame.draw.rect(c, C(shade(dd, 1.45)), (X - 1, Y - 13, 2, 3))
+            pygame.draw.rect(c, P["acc"] if P else (255, 200, 80), (X - 3 + int(cs * 1.5), Y - 9, 6, 2))
+            col = (255, 255, 255) if self.block_fx > 0 else (P["glow"] if P else (140, 210, 255))
             if self.frozen > 0:
                 col = (90, 120, 150)
             pts = [(X + math.cos(face + a) * 12, Y - 1 + math.sin(face + a) * 12) for a in (-1.0, -0.5, 0.0, 0.5, 1.0)]
@@ -3448,15 +3482,15 @@ class Enemy:
         elif k == "mender":
             bob = int(math.sin(t * 0.1) * 2)
             shadow(c, X, Y + 8, 0.8)
-            glow(c, X, Y + bob, 14, (90, 255, 140), 110)
-            circ_o(c, C((70, 200, 120)), X, Y + bob, 5)
+            glow(c, X, Y + bob, 14, P["glow"] if P else (90, 255, 140), 110)
+            circ_o(c, C(P["body"] if P else (70, 200, 120)), X, Y + bob, 5)
             pygame.draw.rect(c, WHITE, (X - 1, Y - 3 + bob, 2, 6))
             pygame.draw.rect(c, WHITE, (X - 3, Y - 1 + bob, 6, 2))
             for i in range(4):
                 a = t * 0.08 + i * 1.57
-                pygame.draw.rect(c, (160, 255, 190), (X + int(math.cos(a) * 7), Y + bob + int(math.sin(a) * 4), 2, 2))
+                pygame.draw.rect(c, P["acc"] if P else (160, 255, 190), (X + int(math.cos(a) * 7), Y + bob + int(math.sin(a) * 4), 2, 2))
             pygame.draw.rect(c, WHITE, (X - 1, Y - 1 + bob, 2, 2))
-            glow(c, X, Y + bob, 7, (200, 255, 220), 140)
+            glow(c, X, Y + bob, 7, P["glow"] if P else (200, 255, 220), 140)
         elif k == "swarmer" and bm == "desert":
             shadow(c, X, Y + 4, 0.6)
             for s_ in (-1, 1):
@@ -3469,11 +3503,11 @@ class Enemy:
             shadow(c, X, Y + 4, 0.6)
             fl_ = 2 + (t // 2) % 3
             for s_ in (-1, 1):
-                line_o(c, C((200, 240, 150)), (X + s_ * 2, Y - 2), (X + s_ * (4 + fl_), Y - 5 - fl_ // 2), 1)
-            circ_o(c, C((110, 190, 70)), X, Y, 3)
-            pygame.draw.rect(c, (255, 70, 70), (X - 2 + int(cs), Y - 1, 1, 1))
-            pygame.draw.rect(c, (255, 70, 70), (X + 1 + int(cs), Y - 1, 1, 1))
-            pygame.draw.rect(c, C((70, 130, 50)), (X - 1, Y + 1, 3, 1))
+                line_o(c, C(P["acc"] if P else (200, 240, 150)), (X + s_ * 2, Y - 2), (X + s_ * (4 + fl_), Y - 5 - fl_ // 2), 1)
+            circ_o(c, C(P["body"] if P else (110, 190, 70)), X, Y, 3)
+            pygame.draw.rect(c, P["eye"] if P else (255, 70, 70), (X - 2 + int(cs), Y - 1, 1, 1))
+            pygame.draw.rect(c, P["eye"] if P else (255, 70, 70), (X + 1 + int(cs), Y - 1, 1, 1))
+            pygame.draw.rect(c, C(P["dark"] if P else (70, 130, 50)), (X - 1, Y + 1, 3, 1))
         elif k == "sniper" and bm == "celestial":
             shadow(c, X, Y + 6)
             for s_ in (-1, 1):
@@ -3496,17 +3530,20 @@ class Enemy:
                 glow(c, tipx, tipy, 7, col, 200)
         elif k == "sniper":
             shadow(c, X, Y + 6)
-            rect_o(c, C((60, 50, 90)), X - 3, Y + 2 - mv, 2, 4)
-            rect_o(c, C((60, 50, 90)), X + 1, Y + 2 - (1 - mv), 2, 4)
-            rect_o(c, C((110, 90, 170)), X - 4, Y - 6, 8, 9)
-            rect_o(c, C((80, 64, 130)), X - 4, Y - 10, 8, 6)
-            pygame.draw.polygon(c, C((80, 64, 130)), [(X - 5, Y - 9), (X, Y - 15), (X + 5, Y - 9)])
-            pygame.draw.rect(c, (255, 230, 90), (X - 3 + int(cs * 1.5), Y - 8, 6, 2))
+            ll = P["limb"] if P else (60, 50, 90)
+            bb = P["body"] if P else (110, 90, 170)
+            dd = P["dark"] if P else (80, 64, 130)
+            rect_o(c, C(ll), X - 3, Y + 2 - mv, 2, 4)
+            rect_o(c, C(ll), X + 1, Y + 2 - (1 - mv), 2, 4)
+            rect_o(c, C(bb), X - 4, Y - 6, 8, 9)
+            rect_o(c, C(dd), X - 4, Y - 10, 8, 6)
+            pygame.draw.polygon(c, C(dd), [(X - 5, Y - 9), (X, Y - 15), (X + 5, Y - 9)])
+            pygame.draw.rect(c, P["acc"] if P else (255, 230, 90), (X - 3 + int(cs * 1.5), Y - 8, 6, 2))
             la = self.lock if (self.state == "aim" and self.st > 0) else face
             tipx, tipy = X + math.cos(la) * 14, Y - 2 + math.sin(la) * 14
-            line_o(c, C((70, 70, 90)), (X + cs * 2, Y - 2 + sn * 2), (tipx, tipy), 2)
+            line_o(c, C(P["dark"] if P else (70, 70, 90)), (X + cs * 2, Y - 2 + sn * 2), (tipx, tipy), 2)
             if self.state == "aim":
-                col = (255, 60, 60) if self.st >= 40 else (255, 220, 100)
+                col = (P["glow"] if P else (255, 60, 60)) if self.st >= 40 else (P["acc"] if P else (255, 220, 100))
                 pygame.draw.line(c, col, (X, Y - 2), (X + int(math.cos(la) * 240), Y - 2 + int(math.sin(la) * 240)), 1)
                 glow(c, tipx, tipy, 7, col, 200)
         elif k == "brute" and bm == "inferno":
@@ -3533,22 +3570,26 @@ class Enemy:
         elif k == "brute":
             shadow(c, X, Y + 9, 1.7)
             wind = self.state == "wind"
-            rect_o(c, C((70, 46, 40)), X - 6, Y + 3 - mv, 4, 6)
-            rect_o(c, C((70, 46, 40)), X + 2, Y + 3 - (1 - mv), 4, 6)
-            rect_o(c, C((255, 210, 90) if (wind and t % 4 < 2) else (190, 90, 60)), X - 8, Y - 8, 16, 13)
-            pygame.draw.rect(c, C((230, 140, 100)), (X - 8, Y - 8, 16, 2))
-            rect_o(c, C((120, 54, 40)), X - 5, Y - 14, 10, 7)
-            pygame.draw.rect(c, (255, 230, 120), (X - 4 + int(cs * 1.5), Y - 12, 8, 2))
+            ll = P["limb"] if P else (70, 46, 40)
+            bb = P["body"] if P else (190, 90, 60)
+            dd = P["dark"] if P else (120, 54, 40)
+            gg = P["glow"] if P else (255, 120, 60)
+            rect_o(c, C(ll), X - 6, Y + 3 - mv, 4, 6)
+            rect_o(c, C(ll), X + 2, Y + 3 - (1 - mv), 4, 6)
+            rect_o(c, C((P["acc"] if P else (255, 210, 90)) if (wind and t % 4 < 2) else bb), X - 8, Y - 8, 16, 13)
+            pygame.draw.rect(c, C(P["limb"] if P else (230, 140, 100)), (X - 8, Y - 8, 16, 2))
+            rect_o(c, C(dd), X - 5, Y - 14, 10, 7)
+            pygame.draw.rect(c, P["acc"] if P else (255, 230, 120), (X - 4 + int(cs * 1.5), Y - 12, 8, 2))
             pygame.draw.polygon(c, C((240, 230, 210)), [(X - 5, Y - 13), (X - 9, Y - 19), (X - 3, Y - 14)])
             pygame.draw.polygon(c, C((240, 230, 210)), [(X + 5, Y - 13), (X + 9, Y - 19), (X + 3, Y - 14)])
             up = self.st // 4 if wind else 0
             for s_ in (-1, 1):
-                rect_o(c, C((150, 70, 50)), X + s_ * 10 - 2, Y - 8 - up, 4, 10)
-                circ_o(c, C((110, 50, 40)), X + s_ * 10, Y + 3 - up, 3)
-            glow(c, X, Y - 2, 8, (255, 120, 60), 70)
+                rect_o(c, C(P["body"] if P else (150, 70, 50)), X + s_ * 10 - 2, Y - 8 - up, 4, 10)
+                circ_o(c, C(P["dark"] if P else (110, 50, 40)), X + s_ * 10, Y + 3 - up, 3)
+            glow(c, X, Y - 2, 8, gg, 70)
             if wind:
-                pygame.draw.circle(c, (255, 90, 60), (X, Y), 44, 1)
-                pygame.draw.circle(c, (255, 160, 90), (X, Y), max(2, int(44 * min(1.0, self.st / 34))), 1)
+                pygame.draw.circle(c, P["glow"] if P else (255, 90, 60), (X, Y), 44, 1)
+                pygame.draw.circle(c, P["body"] if P else (255, 160, 90), (X, Y), max(2, int(44 * min(1.0, self.st / 34))), 1)
         elif k == "wraith":
             phasing = self.state == "phase"
             bob = math.sin(t * 0.12 + self.flank * 9) * 2
@@ -3556,23 +3597,23 @@ class Enemy:
             for i in range(3):
                 wx_ = X - int(cs * (4 + i * 4))
                 wy_ = Y2 + 4 + int(sn * (4 + i * 4))
-                glow(c, wx_, wy_, 5, (160, 120, 255), 80 - i * 22)
+                glow(c, wx_, wy_, 5, P["glow"] if P else (160, 120, 255), 80 - i * 22)
             if phasing:
-                glow(c, X, Y2 - 2, 10, (170, 130, 255), 55)
-                pygame.draw.circle(c, ci((120 * (0.5 + 0.5 * math.sin(t * 0.3)), 100 * (0.5 + 0.5 * math.sin(t * 0.3)), 200 * (0.5 + 0.5 * math.sin(t * 0.3)))), (X, Y2 - 2), 6, 1)
+                glow(c, X, Y2 - 2, 10, P["glow"] if P else (170, 130, 255), 55)
+                pygame.draw.circle(c, ci((P["dark"] if P else (110, 80, 190)) if (0.5 + 0.5 * math.sin(t * 0.3)) > 0.75 else (P["dark"] if P else (80, 60, 140))), (X, Y2 - 2), 6, 1)
                 if t % 6 < 3:
-                    pygame.draw.rect(c, (230, 215, 255), (X - 2, Y2 - 4, 2, 2))
-                    pygame.draw.rect(c, (230, 215, 255), (X + 1, Y2 - 4, 2, 2))
+                    pygame.draw.rect(c, P["acc"] if P else (230, 215, 255), (X - 2, Y2 - 4, 2, 2))
+                    pygame.draw.rect(c, P["acc"] if P else (230, 215, 255), (X + 1, Y2 - 4, 2, 2))
             else:
-                pygame.draw.polygon(c, C((110, 80, 190)), [(X, Y2 - 8), (X + 5, Y2 + 1), (X + 3, Y2 + 6), (X, Y2 + 4), (X - 3, Y2 + 6), (X - 5, Y2 + 1)])
-                pygame.draw.polygon(c, C((150, 120, 235)), [(X, Y2 - 7), (X + 3, Y2), (X, Y2 + 3), (X - 3, Y2)])
-                pygame.draw.rect(c, (230, 240, 255), (X - 2 + int(cs * 1.2), Y2 - 4, 1, 2))
-                pygame.draw.rect(c, (230, 240, 255), (X + 1 + int(cs * 1.2), Y2 - 4, 1, 2))
-                glow(c, X, Y2 - 2, 9, (170, 130, 255), 130)
+                pygame.draw.polygon(c, C(P["dark"] if P else (110, 80, 190)), [(X, Y2 - 8), (X + 5, Y2 + 1), (X + 3, Y2 + 6), (X, Y2 + 4), (X - 3, Y2 + 6), (X - 5, Y2 + 1)])
+                pygame.draw.polygon(c, C(P["body"] if P else (150, 120, 235)), [(X, Y2 - 7), (X + 3, Y2), (X, Y2 + 3), (X - 3, Y2)])
+                pygame.draw.rect(c, P["acc"] if P else (230, 240, 255), (X - 2 + int(cs * 1.2), Y2 - 4, 1, 2))
+                pygame.draw.rect(c, P["acc"] if P else (230, 240, 255), (X + 1 + int(cs * 1.2), Y2 - 4, 1, 2))
+                glow(c, X, Y2 - 2, 9, P["glow"] if P else (170, 130, 255), 130)
                 if self.state == "wind":
-                    pygame.draw.line(c, (200, 160, 255), (X, Y2), (X + int(math.cos(self.lock) * 60), Y2 + int(math.sin(self.lock) * 60)), 1)
+                    pygame.draw.line(c, P["acc"] if P else (200, 160, 255), (X, Y2), (X + int(math.cos(self.lock) * 60), Y2 + int(math.sin(self.lock) * 60)), 1)
                 if self.state == "cast":
-                    pygame.draw.circle(c, (210, 180, 255), (X, Y2 - 6), max(2, 3 + self.st % 8), 1)
+                    pygame.draw.circle(c, P["acc"] if P else (210, 180, 255), (X, Y2 - 6), max(2, 3 + self.st % 8), 1)
         elif k == "spitter" and bm == "inferno":
             shadow(c, X, Y + 6, 1.2)
             w = self.state == "wind"
@@ -3593,84 +3634,85 @@ class Enemy:
             shadow(c, X, Y + 6, 1.2)
             w = self.state == "wind"
             sac = 4 + (2 if w else (1 if (t // 8) % 2 else 0))
-            bodyc = C((140, 210, 90) if (w and t % 4 < 2) else (90, 160, 70))
-            rect_o(c, C((60, 110, 55)), X - 4, Y + 2, 9, 4)
+            bb = P["body"] if P else (90, 160, 70)
+            bodyc = C((P["acc"] if P else (140, 210, 90)) if (w and t % 4 < 2) else bb)
+            rect_o(c, C(P["dark"] if P else (60, 110, 55)), X - 4, Y + 2, 9, 4)
             pygame.draw.ellipse(c, bodyc, (X - 6, Y - 5, 12, 10))
-            pygame.draw.ellipse(c, C((120, 200, 90)), (X - 3, Y - 8, 6, 5))
-            pygame.draw.circle(c, C((190, 240, 100)), (X, Y - 1), sac)
-            glow(c, X, Y - 1, sac + 4, (160, 255, 90), 150 if w else 80)
-            pygame.draw.polygon(c, C((70, 120, 60)),
+            pygame.draw.ellipse(c, C(P["acc"] if P else (120, 200, 90)), (X - 3, Y - 8, 6, 5))
+            pygame.draw.circle(c, C(P["acc"] if P else (190, 240, 100)), (X, Y - 1), sac)
+            glow(c, X, Y - 1, sac + 4, P["glow"] if P else (160, 255, 90), 150 if w else 80)
+            pygame.draw.polygon(c, C(P["dark"] if P else (70, 120, 60)),
                                [(X + int(cs * 6) - 2, Y + int(sn * 6) + 2),
                                 (X + int(cs * 10), Y + int(sn * 10)),
                                 (X + int(cs * 6) + 2, Y + int(sn * 6) + 4)])
             for s_ in (-1, 1):
-                line_o(c, C((50, 95, 45)), (X + s_ * 5, Y + 3), (X + s_ * 8, Y + 6 - mv), 1)
-            pygame.draw.rect(c, (240, 255, 200), (X - 2, Y - 4 + int(cs), 4, 1))
+                line_o(c, C(P["dark"] if P else (50, 95, 45)), (X + s_ * 5, Y + 3), (X + s_ * 8, Y + 6 - mv), 1)
+            pygame.draw.rect(c, P["acc"] if P else (240, 255, 200), (X - 2, Y - 4 + int(cs), 4, 1))
             if w:
-                pygame.draw.circle(c, (200, 255, 120), (X, Y), max(3, int(10 + self.st * 0.4)), 1)
+                pygame.draw.circle(c, P["acc"] if P else (200, 255, 120), (X, Y), max(3, int(10 + self.st * 0.4)), 1)
         elif k == "warden":
             shadow(c, X, Y + 7, 1.5)
-            pygame.draw.polygon(c, C((60, 70, 90)),
+            pygame.draw.polygon(c, C(P["dark"] if P else (60, 70, 90)),
                                 [(X - 9, Y + 6), (X - 5, Y + 2), (X + 5, Y + 2), (X + 9, Y + 6), (X + 5, Y + 8), (X - 5, Y + 8)])
-            pygame.draw.ellipse(c, C((85, 95, 120)), (X - 7, Y - 5, 14, 11))
+            pygame.draw.ellipse(c, C(P["body"] if P else (85, 95, 120)), (X - 7, Y - 5, 14, 11))
             ba, active = self.warden_beam()
             hx, hy = X + math.cos(ba) * 5, Y - 4 + math.sin(ba) * 5
-            pygame.draw.circle(c, C((120, 135, 165)), (int(hx), int(hy)), 4)
+            pygame.draw.circle(c, C(P["acc"] if P else (120, 135, 165)), (int(hx), int(hy)), 4)
             for s_ in (-0.5, 0.0, 0.5):
                 a_ = ba + s_
-                pygame.draw.circle(c, C((160, 175, 205)), (int(X + math.cos(a_) * 9), int(Y - 4 + math.sin(a_) * 9)), 2)
+                pygame.draw.circle(c, C(P["acc"] if P else (160, 175, 205)), (int(X + math.cos(a_) * 9), int(Y - 4 + math.sin(a_) * 9)), 2)
             if active:
                 bx2, by2 = X + math.cos(ba) * 260, Y - 4 + math.sin(ba) * 260
-                glow(c, X, Y - 4, 24, (140, 230, 255), 90)
-                pygame.draw.line(c, (90, 190, 240), (int(hx), int(hy)), (int(bx2), int(by2)), 3)
-                pygame.draw.line(c, (235, 250, 255), (int(hx), int(hy)), (int(bx2), int(by2)), 1)
+                glow(c, X, Y - 4, 24, P["glow"] if P else (140, 230, 255), 90)
+                pygame.draw.line(c, P["glow"] if P else (90, 190, 240), (int(hx), int(hy)), (int(bx2), int(by2)), 3)
+                pygame.draw.line(c, P["acc"] if P else (235, 250, 255), (int(hx), int(hy)), (int(bx2), int(by2)), 1)
                 if self.st % 6 < 3:
                     fx_ = int(hx + math.cos(ba + 1.5708) * 4)
                     fy_ = int(hy + math.sin(ba + 1.5708) * 4)
-                    pygame.draw.circle(c, (200, 245, 255), (fx_, fy_), 2)
+                    pygame.draw.circle(c, P["acc"] if P else (200, 245, 255), (fx_, fy_), 2)
             else:
-                glow(c, X, Y - 4, 12, (110, 200, 255), 60)
-                pygame.draw.line(c, ci((70, 150, 200)), (int(hx), int(hy)),
+                glow(c, X, Y - 4, 12, P["glow"] if P else (110, 200, 255), 60)
+                pygame.draw.line(c, ci(P["body"] if P else (70, 150, 200)), (int(hx), int(hy)),
                                  (int(X + math.cos(ba) * 120), int(Y - 4 + math.sin(ba) * 120)), 1)
         elif k == "hex":
             shadow(c, X, Y + 6, 1.1)
             rot = t * 0.05 * self.strafe
             pts = [(X + int(math.cos(rot + i * math.pi / 3) * 9), Y + int(math.sin(rot + i * math.pi / 3) * 9)) for i in range(6)]
             w2 = self.state == "wind"
-            pygame.draw.polygon(c, C((34, 52, 92)), pts)
-            pygame.draw.polygon(c, C((90, 150, 235)), pts, 2)
+            pygame.draw.polygon(c, C(P["dark"] if P else (34, 52, 92)), pts)
+            pygame.draw.polygon(c, C(P["body"] if P else (90, 150, 235)), pts, 2)
             for i in range(6):
-                pygame.draw.line(c, C((60, 100, 170)), pts[i], pts[(i + 1) % 6], 1)
+                pygame.draw.line(c, C(P["acc"] if P else (60, 100, 170)), pts[i], pts[(i + 1) % 6], 1)
             core = 4 + (2 if w2 else 0) + (1 if t % 20 < 10 else 0)
-            circ_o(c, C((220, 240, 255)), X, Y, core)
-            glow(c, X, Y, 14, (140, 225, 255), 170 if w2 else 80)
+            circ_o(c, C(P["acc"] if P else (220, 240, 255)), X, Y, core)
+            glow(c, X, Y, 14, P["glow"] if P else (140, 225, 255), 170 if w2 else 80)
             if w2:
                 ring = max(2, int(14 - self.st * 0.35))
-                pygame.draw.circle(c, (170, 235, 255), (X, Y), ring, 1)
+                pygame.draw.circle(c, P["acc"] if P else (170, 235, 255), (X, Y), ring, 1)
                 for i in range(5):
                     aa = rot * 2 + i * math.pi * 2 / 5
-                    pygame.draw.rect(c, (240, 250, 255), (X + int(math.cos(aa) * 11) - 1, Y + int(math.sin(aa) * 11) - 1, 2, 2))
+                    pygame.draw.rect(c, P["acc"] if P else (240, 250, 255), (X + int(math.cos(aa) * 11) - 1, Y + int(math.sin(aa) * 11) - 1, 2, 2))
         elif k == "gargoyle":
             shadow(c, X, Y + 6, 1.3)
             wing = math.sin(t * 0.35) * 3
             charging = self.state == "charge"
             for s_ in (-1, 1):
-                pygame.draw.polygon(c, C((120, 60, 50) if charging else (80, 45, 45)),
+                pygame.draw.polygon(c, C((P["body"] if P else (120, 60, 50)) if charging else (P["dark"] if P else (80, 45, 45))),
                                     [(X + s_ * 4, Y - 3), (X + s_ * (10 + wing), Y - 8 - wing), (X + s_ * (9 + wing), Y - 2 - wing // 2)])
-                pygame.draw.polygon(c, C((160, 85, 65) if charging else (110, 62, 52)),
+                pygame.draw.polygon(c, C((P["limb"] if P else (160, 85, 65)) if charging else (P["dark"] if P else (110, 62, 52))),
                                     [(X + s_ * 4, Y - 3), (X + s_ * (7 + wing), Y - 6 - wing // 2), (X + s_ * 5, Y - 1)])
-            pygame.draw.ellipse(c, C((140, 75, 55)), (X - 4, Y - 5, 9, 10))
-            pygame.draw.ellipse(c, C((185, 110, 80)), (X - 3, Y - 4, 7, 7))
-            pygame.draw.polygon(c, C((200, 140, 90)), [(X - 2, Y + 4), (X, Y + 7), (X + 2, Y + 4)])
-            pygame.draw.rect(c, (255, 220, 90) if charging else (255, 120, 60), (X - 2 + int(cs), Y - 3, 1, 2))
-            pygame.draw.rect(c, (255, 220, 90) if charging else (255, 120, 60), (X + 1 + int(cs), Y - 3, 1, 2))
+            pygame.draw.ellipse(c, C(P["body"] if P else (140, 75, 55)), (X - 4, Y - 5, 9, 10))
+            pygame.draw.ellipse(c, C(P["acc"] if P else (185, 110, 80)), (X - 3, Y - 4, 7, 7))
+            pygame.draw.polygon(c, C(P["limb"] if P else (200, 140, 90)), [(X - 2, Y + 4), (X, Y + 7), (X + 2, Y + 4)])
+            pygame.draw.rect(c, (P["eye"] if P else (255, 220, 90)) if charging else (P["glow"] if P else (255, 120, 60)), (X - 2 + int(cs), Y - 3, 1, 2))
+            pygame.draw.rect(c, (P["eye"] if P else (255, 220, 90)) if charging else (P["glow"] if P else (255, 120, 60)), (X + 1 + int(cs), Y - 3, 1, 2))
             if self.state == "wind":
                 a = self.lock
-                pygame.draw.line(c, (255, 200, 80) if self.st % 6 < 3 else (255, 90, 60), (X, Y),
+                pygame.draw.line(c, (P["acc"] if P else (255, 200, 80)) if self.st % 6 < 3 else (P["glow"] if P else (255, 90, 60)), (X, Y),
                                   (X + int(math.cos(a) * 40), Y + int(math.sin(a) * 40)), 1)
-                glow(c, X, Y, 10, (255, 140, 60), 120)
+                glow(c, X, Y, 10, P["glow"] if P else (255, 140, 60), 120)
             if charging:
-                glow(c, X, Y, 16, (255, 150, 60), 150)
+                glow(c, X, Y, 16, P["body"] if P else (255, 150, 60), 150)
         else:
             self.draw_boss(c, X, Y, g, C)
         if self.elite and self.kind != "boss":
