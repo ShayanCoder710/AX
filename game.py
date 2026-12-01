@@ -1825,11 +1825,11 @@ ETYPES = {
     "gunner":  dict(hp=20, spd=0.55, hw=4, rad=6, val=90, touch=5, cost=1.5),
     "stalker": dict(hp=18, spd=0.95, hw=4, rad=6, val=120, touch=8, cost=2.0),
     "boomer":  dict(hp=16, spd=1.05, hw=4, rad=6, val=80, touch=0, cost=1.5),
-    "spire":   dict(hp=55, spd=0.0, hw=6, rad=8, val=150, touch=0, cost=2.5),
-    "aegis":   dict(hp=62, spd=0.5, hw=5, rad=8, val=200, touch=10, cost=3.0),
-    "mender":  dict(hp=26, spd=0.6, hw=4, rad=6, val=150, touch=0, cost=2.0),
+    "spire":   dict(hp=40, spd=0.0, hw=6, rad=8, val=150, touch=0, cost=2.5),
+    "aegis":   dict(hp=42, spd=0.95, hw=5, rad=8, val=200, touch=10, cost=3.0),
+    "mender":  dict(hp=22, spd=0.85, hw=4, rad=6, val=150, touch=0, cost=2.0),
     "swarmer": dict(hp=8, spd=1.25, hw=3, rad=4, val=40, touch=4, cost=1.8),
-    "sniper":  dict(hp=22, spd=0.45, hw=4, rad=6, val=170, touch=0, cost=2.5),
+    "sniper":  dict(hp=20, spd=0.85, hw=4, rad=6, val=170, touch=0, cost=2.5),
     "brute":   dict(hp=120, spd=0.42, hw=7, rad=10, val=320, touch=13, cost=4.5),
     "wraith":  dict(hp=64, spd=0.55, hw=4, rad=9, val=260, touch=0, cost=3.5),
     "spitter": dict(hp=46, spd=0.5, hw=5, rad=8, val=240, touch=4, cost=2.8),
@@ -2271,43 +2271,50 @@ class Enemy:
 
     def ai_spire(self, g, p, room, dx, dy, dist):
         self.st += 1
-        cyc = 90 if self.floor < 3 else 70
+        cyc = 60 if self.floor < 3 else 48
         k = self.st % cyc
-        if k == cyc - 14:
+        if k == cyc - 12:
             self.state = "wind"
             self.lock = self.predict(p, 1.7)
         elif k == 0 and self.st > 0:
             self.state = "move"
             if (self.st // cyc) % 2 == 0 and room.los(self.x, self.y, p.x, p.y):
-                for off in (-0.28, 0.0, 0.28):
-                    g.enemy_shot(self, self.lock + off, 1.7, 7)
+                for off in (-0.24, -0.08, 0.08, 0.24):
+                    g.enemy_shot(self, self.lock + off, 2.0, 8)
             else:
-                n = 10 + (2 if self.elite else 0)
+                n = 14 + (2 if self.elite else 0)
                 for i in range(n):
-                    g.enemy_shot(self, self.pat + i * 2 * math.pi / n, 1.25, 6)
-                self.pat += 0.3
+                    g.enemy_shot(self, self.pat + i * 2 * math.pi / n, 1.5, 7)
+                self.pat += 0.24
 
     def ai_aegis(self, g, p, room, dx, dy, dist):
         if self.state == "move":
             vx, vy = self.path_vec(g)
             self.walk(g, vx * self.speed, vy * self.speed)
-            if dist < 30 and self.atk_cd == 0:
+            if dist < 64 and self.atk_cd == 0:
                 self.state, self.st = "wind", 0
+                self.lock = math.atan2(dy, dx)
                 sfx("alert")
         elif self.state == "wind":
             self.st += 1
-            if self.st >= 26:
-                g.fx.append(dict(t="ring", x=self.x + math.cos(self.face) * 14, y=self.y + math.sin(self.face) * 14,
-                                 r=3, maxr=28, life=10, max=10, col=(255, 120, 90)))
-                if dist < 36 and abs(angdiff(math.atan2(dy, dx), self.face)) < 1.1:
-                    p.hurt(g, 17 * self.dscale, self.x, self.y)
-                g.shake = max(g.shake, 3)
+            nx_ = self.x + math.cos(self.lock) * 1.7
+            ny_ = self.y + math.sin(self.lock) * 1.7
+            if not room.box_hits(nx_, ny_, self.hw, self.hh, True):
+                self.x, self.y = nx_, ny_
+            if self.st >= 14:
+                g.fx.append(dict(t="ring", x=self.x, y=self.y, r=6, maxr=40, life=12, max=12, col=(255, 205, 90)))
+                a = math.atan2(p.y - self.y, p.x - self.x)
+                if math.hypot(p.x - self.x, p.y - self.y) < 42 and abs(angdiff(a, self.lock)) < 1.5:
+                    p.kx += math.cos(a) * 3.4
+                    p.ky += math.sin(a) * 3.4
+                    p.hurt(g, 24 * self.dscale, self.x, self.y)
+                g.shake = max(g.shake, 5)
                 self.state, self.st = "recover", 0
         elif self.state == "recover":
             self.st += 1
-            if self.st > 26:
+            if self.st > 16:
                 self.state = "move"
-                self.atk_cd = int(random.randint(50, 90) * self.cdscale)
+                self.atk_cd = int(random.randint(26, 44) * self.cdscale)
 
     def ai_mender(self, g, p, room, dx, dy, dist):
         if dist < 105:
@@ -2315,12 +2322,12 @@ class Enemy:
             self.walk(g, vx * self.speed * 1.15, vy * self.speed * 1.15)
         elif dist > 160:
             vx, vy = self.path_vec(g)
-            self.walk(g, vx * self.speed * 0.6, vy * self.speed * 0.6)
+            self.walk(g, vx * self.speed * 0.9, vy * self.speed * 0.9)
         else:
             a = self.face + math.pi / 2 * self.strafe
-            self.walk(g, math.cos(a) * 0.3, math.sin(a) * 0.3)
+            self.walk(g, math.cos(a) * 0.55, math.sin(a) * 0.55)
         if self.atk_cd == 0:
-            self.atk_cd = int(100 * self.cdscale)
+            self.atk_cd = int(68 * self.cdscale)
             hurt = [o for o in room.enemies if o is not self and not o.dead and o.kind != "boss"
                     and o.hp < o.max_hp * 0.75 and math.hypot(o.x - self.x, o.y - self.y) < 170]
             if hurt:
@@ -2329,8 +2336,10 @@ class Enemy:
                 g.fx.append(dict(t="beam", x1=self.x, y1=self.y, x2=o.x, y2=o.y, life=14, max=14, col=(120, 255, 150)))
                 g.burst(o.x, o.y, (120, 255, 150), 8, 1.2, 22, 2, -0.03)
                 g.float_text(o.x, o.y - 12, "+", (120, 255, 150))
-            elif room.los(self.x, self.y, p.x, p.y) and dist < 170:
-                g.enemy_shot(self, self.predict(p, 1.4), 1.4, 6)
+            elif room.los(self.x, self.y, p.x, p.y) and dist < 200:
+                pr = self.predict(p, 1.6)
+                g.enemy_shot(self, pr - 0.1, 1.6, 8)
+                g.enemy_shot(self, pr + 0.1, 1.6, 8)
 
     def ai_swarmer(self, g, p, room, dx, dy, dist):
         vx, vy = self.path_vec(g)
@@ -2359,18 +2368,19 @@ class Enemy:
                 sfx("alert")
         elif self.state == "aim":
             self.st += 1
-            if self.st < 40:
-                self.lock = self.predict(p, 4.2)
-            if self.st >= 56:
-                g.enemy_shot(self, self.lock, 4.2, 15, (255, 240, 120), 3)
-                g.shake = max(g.shake, 2)
+            if self.st < 32:
+                self.lock = self.predict(p, 3.4)
+            if self.st >= 40:
+                for off in (-0.14, 0.0, 0.14):
+                    g.enemy_shot(self, self.lock + off, 3.4, 11, (255, 240, 120), 3)
+                g.shake = max(g.shake, 3)
                 sfx("rail")
                 self.state, self.st = "recover", 0
         elif self.state == "recover":
             self.st += 1
-            if self.st > 24:
+            if self.st > 16:
                 self.state = "move"
-                self.atk_cd = int(random.randint(90, 140) * self.cdscale)
+                self.atk_cd = int(random.randint(48, 72) * self.cdscale)
 
     def ai_brute(self, g, p, room, dx, dy, dist):
         if self.state == "move":
