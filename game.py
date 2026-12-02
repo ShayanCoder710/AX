@@ -478,6 +478,9 @@ WEAPONS = [
     dict(name="PULSE SMG", desc="Extremely fast, low damage per shot", cd=4, col=(120, 200, 150), glow=(130, 255, 170), len=8),
     dict(name="RAILGUN", desc="Slow, pierces every enemy in line", cd=46, col=(120, 120, 200), glow=(190, 150, 255), len=12),
     dict(name="ROCKET", desc="Explosive rockets, area damage", cd=40, col=(170, 90, 80), glow=(255, 120, 70), len=11),
+    dict(name="SNIPER", desc="Long-ranged piercing railshot", cd=24, col=(90, 210, 150), glow=(150, 255, 190), len=12),
+    dict(name="MINIGUN", desc="Rapid 3-way burst", cd=4, col=(224, 168, 92), glow=(255, 206, 132), len=9),
+    dict(name="ORBIT", desc="Radial discharge around you", cd=34, col=(170, 110, 230), glow=(220, 160, 255), len=8),
 ]
 
 
@@ -540,7 +543,7 @@ def _draw_weg_icon(s, widx, cx, cy):
             pygame.draw.line(s, gl, (cx - 18, cy + fxx), (cx - 10, cy + fxx), 2)
         glow(s, cx + 26, cy, 10, gl, 200)
         pygame.draw.circle(s, (255, 255, 255), (cx + 26, cy), 2)
-    else:              # ROCKET - held launcher: fat tube + grip + warhead + muzzle
+    elif widx == 4:    # ROCKET - held launcher: fat tube + grip + warhead + muzzle
         pygame.draw.rect(s, dk, (cx - 20, cy - 7, 42, 15), border_radius=7)
         pygame.draw.rect(s, co, (cx - 20, cy - 7, 42, 10), border_radius=7)
         pygame.draw.rect(s, lt, (cx - 18, cy - 5, 38, 3), border_radius=1)
@@ -549,6 +552,33 @@ def _draw_weg_icon(s, widx, cx, cy):
         pygame.draw.circle(s, gl, (cx + 14, cy), 7)
         pygame.draw.circle(s, _sc(co, 0.6), (cx + 14, cy), 4)
         pygame.draw.rect(s, dk, (cx + 20, cy - 6, 4, 12), border_radius=2)
+    elif widx == 5:    # SNIPER - long scoped rifle
+        pygame.draw.rect(s, dk, (cx - 16, cy - 2, 40, 5), border_radius=2)
+        pygame.draw.rect(s, co, (cx - 16, cy - 1, 40, 3), border_radius=1)
+        pygame.draw.rect(s, dk, (cx - 16, cy - 8, 16, 4), border_radius=1)
+        pygame.draw.rect(s, gl, (cx - 14, cy - 7, 12, 2))
+        pygame.draw.rect(s, co, (cx - 19, cy + 1, 7, 9), border_radius=1)
+        pygame.draw.rect(s, co, (cx + 18, cy - 2, 4, 5), border_radius=1)
+        pygame.draw.rect(s, gl, (cx + 20, cy - 1, 3, 2))
+    elif widx == 6:    # MINIGUN - 3-barrel burst drum
+        for r_ in (-3, 0, 3):
+            pygame.draw.rect(s, dk, (cx - 12, cy + r_ - 1, 34, 3), border_radius=1)
+            pygame.draw.rect(s, co, (cx - 12, cy + r_ - 1, 34, 2), border_radius=1)
+        pygame.draw.rect(s, dk, (cx - 19, cy - 6, 9, 13), border_radius=2)
+        pygame.draw.rect(s, co, (cx - 18, cy - 5, 7, 11), border_radius=2)
+        pygame.draw.rect(s, co, (cx - 15, cy + 7, 6, 7), border_radius=1)
+        pygame.draw.rect(s, gl, (cx + 21, cy - 4, 3, 3))
+        pygame.draw.rect(s, gl, (cx + 21, cy + 1, 3, 3))
+    else:              # ORBIT - radial discharge emitter
+        for a_ in [i * 0.5236 for i in range(6)]:
+            sx, sy = cx + int(math.cos(a_) * 17), cy + int(math.sin(a_) * 17)
+            pygame.draw.circle(s, co, (sx, sy), 2)
+            pygame.draw.circle(s, gl, (sx, sy), 1)
+        pygame.draw.rect(s, dk, (cx - 10, cy - 9, 20, 18), border_radius=7)
+        pygame.draw.rect(s, co, (cx - 8, cy - 7, 16, 14), border_radius=6)
+        pygame.draw.circle(s, gl, (cx, cy), 5)
+        pygame.draw.circle(s, (255, 255, 255), (cx, cy), 2)
+        pygame.draw.rect(s, dk, (cx - 4, cy + 12, 8, 6), border_radius=1)
 
 
 _ICON = {}
@@ -577,7 +607,8 @@ THEMES = [
          amb=(255, 140, 60), ambtype=2, deco=(125, 60, 28), decotype=2),
     dict(f1=(44, 60, 80), f2=(50, 68, 90), grid=(36, 50, 70), cap=(26, 38, 58), face=(82, 122, 164),
          mortar=(56, 86, 118), torch=(150, 220, 255), name="FROZEN CORE",
-         amb=(165, 205, 245), ambtype=3, deco=(110, 155, 195), decotype=3),
+         amb=(225, 242, 255), ambtype=10, deco=(110, 155, 195), decotype=10,
+         msh=(170, 205, 240), msh2=(232, 244, 255)),
     dict(f1=(78, 66, 46), f2=(86, 72, 50), grid=(60, 50, 34), cap=(44, 36, 24), face=(132, 108, 64),
          mortar=(96, 78, 44), torch=(255, 215, 90), name="SUNKEN TEMPLE",
          amb=(235, 205, 125), ambtype=0, deco=(150, 120, 60), decotype=2),
@@ -618,6 +649,10 @@ THEMES = [
          mortar=(166, 174, 198), torch=(255, 240, 180), name="CELESTIAL GARDEN",
          amb=(255, 240, 190), ambtype=9, deco=(148, 128, 188), decotype=9,
          msh=(255, 235, 160), msh2=(240, 245, 255)),
+    dict(f1=(214, 226, 242), f2=(224, 234, 248), grid=(176, 194, 216), cap=(146, 162, 188), face=(192, 210, 230),
+         mortar=(168, 188, 214), torch=(190, 235, 255), name="GLACIER WASTE",
+         amb=(244, 250, 255), ambtype=10, deco=(150, 185, 222), decotype=10,
+         msh=(220, 236, 255), msh2=(248, 252, 255)),
 ]
 
 
@@ -1395,7 +1430,7 @@ class Room:
                     elif dt != 7 and h % 13 == 0:
                         pygame.draw.rect(bg, th["grid"], (px + 5, py + 6, 2, 2))
                         pygame.draw.rect(bg, th["grid"], (px + 11, py + 10, 1, 1))
-                    if (h % 29 == 0) or (dt in (4, 5, 6, 7, 8, 9) and h % 11 == 0):
+                    if (h % 29 == 0) or (dt in (4, 5, 6, 7, 8, 9, 10) and h % 11 == 0):
                         if dt == 0:
                             pygame.draw.line(bg, dc, (px + 4 + h % 5, py + 5), (px + 8 + h % 4, py + 9), 1)
                             pygame.draw.line(bg, dc, (px + 8 + h % 4, py + 9), (px + 10 + h % 3, py + 6), 1)
@@ -1467,6 +1502,23 @@ class Room:
                                 mc2 = th.get("msh2", (240, 245, 255))
                                 pygame.draw.line(bg, shade(dc, 0.9), (cx_, cy_ + 1), (cx_ + 5, cy_ + 3), 1)
                                 pygame.draw.line(bg, mc2, (cx_ + 1, cy_ + 4), (cx_ + 6, cy_ + 5), 1)
+                        elif dt == 10:
+                            cx_ = px + 2 + h % 9
+                            cy_ = py + 2 + h % 8
+                            if h % 5 == 0:
+                                ic = th.get("msh", (220, 236, 255))
+                                for ii in range(3):
+                                    ll = 4 + (h % 3) + ii
+                                    pygame.draw.polygon(bg, shade(ic, 0.85 + 0.1 * ii),
+                                                        [(cx_ + ii * 2, cy_), (cx_ + ii * 2 + 1, cy_ + ll), (cx_ + ii * 2 + 2, cy_)])
+                            elif h % 3 == 0:
+                                sn = th.get("msh2", (248, 252, 255))
+                                pygame.draw.ellipse(bg, shade(sn, 0.92), (cx_, cy_ + 4, 6, 4))
+                                pygame.draw.ellipse(bg, sn, (cx_ + 1, cy_ + 4, 4, 3))
+                                pygame.draw.rect(bg, shade(dc, 0.9), (cx_ + 1, cy_ + 3, 4, 1))
+                            else:
+                                pygame.draw.line(bg, shade(dc, 0.9), (cx_, cy_), (cx_ + 4, cy_ + 3), 1)
+                                pygame.draw.line(bg, shade(dc, 0.7), (cx_ + 4, cy_ + 3), (cx_ + 7, cy_ + 1), 1)
                         else:
                             pygame.draw.line(bg, dc, (px + 4 + h % 4, py + 4 + h % 5), (px + 10, py + 8 + h % 3), 1)
                             pygame.draw.line(bg, dc, (px + 10, py + 8 + h % 3), (px + 5 + h % 4, py + 11), 1)
@@ -2062,11 +2114,30 @@ class Player:
                 g.bolt(mx_, my_, mx_ + math.cos(a) * 70, my_ + math.sin(a) * 70, wg, 1)
                 g.shake = max(g.shake, 3)
                 sfx("rail")
-            else:
+            elif w == 4:
                 g.fire_bullet(mx_, my_, a, 2.9, 30 * d * cm, "p", wg, 3, 80, 0, "rocket", crit=crit)
                 self.kx -= math.cos(a) * 0.7
                 self.ky -= math.sin(a) * 0.7
                 sfx("rocket")
+            elif w == 5:
+                g.fire_bullet(mx_, my_, a, 11.0, 34 * d * cm, "p", wg, 3, 40, 99, "blast", crit=crit)
+                g.bolt(mx_, my_, mx_ + math.cos(a) * 132, my_ + math.sin(a) * 132, wg, 1)
+                g.shake = max(g.shake, 2)
+                sfx("rail")
+            elif w == 6:
+                for i in range(3):
+                    g.fire_bullet(mx_, my_, a + (i - 1) * 0.13 + random.uniform(-0.05, 0.05), random.uniform(4.4, 5.4),
+                                  2.7 * d * cm, "p", wg, 2, 42, 0, "bolt", crit=crit)
+                self.kx -= math.cos(a) * 0.5
+                self.ky -= math.sin(a) * 0.5
+                sfx("smg")
+            elif w == 7:
+                for i in range(12):
+                    oa = a + i * (math.pi * 2 / 12)
+                    g.fire_bullet(self.x, self.y, oa, 4.6, 5.5 * d * cm, "p", wg, 2, 40, 0, "bolt", crit=crit)
+                g.shake = max(g.shake, 3)
+                g.bolt(self.x, self.y, self.x + math.cos(a) * 30, self.y + math.sin(a) * 30, wg, 1)
+                sfx("zap")
         elif self.form == 1:
             for _ in range(2):
                 g.fire_bullet(mx_, my_, a + random.uniform(-0.26, 0.26), random.uniform(2.3, 3.0), 6.5 * d * cm, "p",
@@ -2217,6 +2288,9 @@ ETYPES = {
     "hex":     dict(hp=58, spd=0.30, hw=7, rad=12, val=300, touch=6, cost=3.8),
     "gargoyle": dict(hp=54, spd=2.25, hw=8, rad=11, val=320, touch=13, cost=3.6),
     "bomber":  dict(hp=34, spd=1.15, hw=4, rad=6, val=140, touch=16, cost=2.2),
+    "shocker": dict(hp=40, spd=0.30, hw=5, rad=8, val=220, touch=6, cost=3.0),
+    "stinger": dict(hp=22, spd=1.35, hw=4, rad=6, val=190, touch=5, cost=2.4),
+    "golem":   dict(hp=74, spd=0.55, hw=7, rad=10, val=320, touch=13, cost=4.2),
     "boss":    dict(hp=650, spd=0.5, hw=10, rad=14, val=3000, touch=14, cost=0),
 }
 FLOOR_POOLS = {
@@ -2237,11 +2311,11 @@ def biome_of(f):
     return None
 
 BOSS_BIOME = {"desert": 7, "celestial": 8, "inferno": 9}
-THEME_BOSS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
-CYCLE_THEMES = [6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5]
+THEME_BOSS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 0, 1, 2, 3]
+CYCLE_THEMES = [6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 16]
 
 def cycle_theme(f):
-    return CYCLE_THEMES[((f - 7) // 2) % 13]
+    return CYCLE_THEMES[((f - 7) // 2) % len(CYCLE_THEMES)]
 
 def boss_variant_for(f):
     bm = biome_of(f)
@@ -2263,6 +2337,7 @@ CYCLE_PAL = {
     10: dict(body=(126, 196, 222), dark=(64, 116, 148),limb=(166, 230, 250), acc=(230, 255, 255), glow=(156, 230, 255), eye=(255, 255, 255)),
     11: dict(body=(222, 182, 86),  dark=(140, 108, 48),limb=(250, 216, 128), acc=(255, 240, 176), glow=(250, 210, 98),  eye=(255, 252, 228)),
     12: dict(body=(206, 86, 56),   dark=(116, 44, 34), limb=(240, 138, 78),  acc=(255, 198, 98),  glow=(255, 118, 56),  eye=(255, 218, 130)),
+    16: dict(body=(206, 226, 248), dark=(150, 180, 214),limb=(232, 246, 255), acc=(255, 255, 255), glow=(190, 226, 255), eye=(150, 200, 255)),
 }
 
 
@@ -2984,6 +3059,91 @@ class Enemy:
             self.st += 1
             if self.st > 40:
                 self.state, self.st = "idle", 0
+
+    def ai_shocker(self, g, p, room, dx, dy, dist):
+        los = room.los(self.x, self.y, p.x, p.y)
+        if self.state == "move":
+            if dist < 68:
+                vx, vy = self.away_vec(g)
+                self.walk(g, vx * self.speed, vy * self.speed)
+            elif dist > 150:
+                vx, vy = self.path_vec(g)
+                self.walk(g, vx * self.speed, vy * self.speed)
+            if self.atk_cd == 0 and los and dist < 175:
+                self.state, self.st = "wind", 0
+                sfx("alert")
+        elif self.state == "wind":
+            self.st += 1
+            if self.st >= 26:
+                self.state, self.st = "fire", 0
+                for i in range(8):
+                    g.enemy_shot(self, i * (math.pi * 2 / 8) + self.t * 0.01, 1.6, 5, (190, 220, 255))
+                g.shake = max(g.shake, 3)
+                sfx("boom")
+        elif self.state == "fire":
+            self.st += 1
+            if self.st > 12:
+                self.state = "move"
+                self.atk_cd = int(random.randint(100, 145) * self.cdscale)
+
+    def ai_stinger(self, g, p, room, dx, dy, dist):
+        los = room.los(self.x, self.y, p.x, p.y)
+        if self.state == "move":
+            if dist < 82:
+                vx, vy = self.away_vec(g)
+                self.walk(g, vx * self.speed, vy * self.speed)
+            elif dist > 155:
+                vx, vy = self.path_vec(g)
+                self.walk(g, vx * self.speed, vy * self.speed)
+            else:
+                a = self.face + math.pi / 2 * self.strafe
+                vx, vy = math.cos(a), math.sin(a)
+                self.walk(g, vx * self.speed * 0.6, vy * self.speed * 0.6)
+                if room.box_hits(self.x + vx * 10, self.y + vy * 10, self.hw, self.hh, True):
+                    self.strafe *= -1
+            if self.atk_cd == 0 and los and dist < 185:
+                self.state, self.st = "aim", 0
+                sfx("alert")
+        elif self.state == "aim":
+            self.st += 1
+            if self.st < 10:
+                self.lock = self.predict(p, 1.5)
+            if self.st >= 16:
+                for i in range(3):
+                    g.enemy_shot(self, self.lock + (i - 1) * 0.18, 2.4, 5, (255, 225, 120))
+                self.state, self.st = "recover", 0
+        elif self.state == "recover":
+            self.st += 1
+            if self.st > 22:
+                self.state = "move"
+                self.atk_cd = int(random.randint(58, 90) * self.cdscale)
+
+    def ai_golem(self, g, p, room, dx, dy, dist):
+        if self.state == "move":
+            vx, vy = self.path_vec(g)
+            self.walk(g, vx * self.speed, vy * self.speed)
+            if dist < 80 and self.atk_cd == 0 and room.los(self.x, self.y, p.x, p.y):
+                self.state, self.st = "wind", 0
+                sfx("alert")
+        elif self.state == "wind":
+            self.st += 1
+            self.lock = self.predict(p, 3.2)
+            if self.st >= 26:
+                self.dash_v = (math.cos(self.lock) * 4.6, math.sin(self.lock) * 4.6)
+                self.state, self.st = "charge", 0
+                g.shake = max(g.shake, 2)
+        elif self.state == "charge":
+            self.st += 1
+            move_ent(room, self, self.dash_v[0], self.dash_v[1], True)
+            if self.st % 2 == 0:
+                g.burst(self.x, self.y, (220, 180, 90), 1, 0.4, 16, 2, 0)
+            if self.st >= 16:
+                self.state, self.st = "recover", 0
+        elif self.state == "recover":
+            self.st += 1
+            if self.st > 28:
+                self.state = "move"
+                self.atk_cd = int(random.randint(85, 125) * self.cdscale)
 
     def ai_boss(self, g, p, room, dx, dy, dist):
         if self.state in ("move", ""):
@@ -3811,6 +3971,65 @@ class Enemy:
                 glow(c, X, Y, 10, P["glow"] if P else (255, 140, 60), 120)
             if charging:
                 glow(c, X, Y, 16, P["body"] if P else (255, 150, 60), 150)
+        elif k == "shocker":
+            charging = self.state in ("wind", "fire")
+            body = P["body"] if P else (96, 120, 200)
+            dark = P["dark"] if P else (54, 66, 120)
+            acc = P["acc"] if P else (150, 200, 255)
+            gl = P["glow"] if P else (190, 220, 255)
+            shadow(c, X, Y + 6, 1.1)
+            pygame.draw.ellipse(c, C(dark), (X - 10, Y + 4, 20, 6))
+            rect_o(c, C(body), X - 7, Y - 8, 14, 13)
+            pygame.draw.rect(c, C(shade(body, 1.35)), (X - 7, Y - 8, 14, 3))
+            for a_ in [i * 0.7854 for i in range(4)]:
+                pygame.draw.rect(c, C(acc), (X + int(math.cos(a_) * 9) - 1, Y - 1 + int(math.sin(a_) * 9) - 1, 2, 2))
+            pygame.draw.circle(c, C(gl) if charging else C(body), (X, Y - 1), 5 if charging else 4)
+            pygame.draw.circle(c, C(gl), (X, Y - 1), 2)
+            if charging:
+                pygame.draw.circle(c, C(gl), (X, Y - 1), 9 + (self.st % 12), 1)
+                glow(c, X, Y - 1, 13, gl, 160)
+        elif k == "stinger":
+            bob = math.sin(t * 0.25) * 2
+            wing = (t // 2) % 3
+            body = P["body"] if P else (180, 90, 60)
+            dark = P["dark"] if P else (110, 55, 40)
+            acc = P["acc"] if P else (255, 200, 120)
+            gl = P["glow"] if P else (255, 150, 90)
+            ey = P["eye"] if P else (255, 230, 140)
+            shadow(c, X, Y + 5, 0.8)
+            for s_ in (-1, 1):
+                pygame.draw.polygon(c, C(shade(body, 0.9)),
+                                    [(X + s_ * 3, Y - 3 + bob), (X + s_ * (9 + wing), Y - 7 - wing + bob), (X + s_ * 6, Y + bob)])
+            circ_o(c, C(body), X, Y + bob, 5)
+            pygame.draw.rect(c, C(acc), (X - 1, Y - 4 + bob, 2, 3))
+            pygame.draw.polygon(c, C(gl), [(X + int(cs * 5), Y + int(sn * 5) + bob - 2),
+                                            (X + int(cs * 11), Y + int(sn * 11) + bob),
+                                            (X + int(cs * 5), Y + int(sn * 5) + bob + 2)])
+            pygame.draw.rect(c, C(ey), (X - 2, Y - 1 + bob, 1, 2))
+            pygame.draw.rect(c, C(ey), (X + 1, Y - 1 + bob, 1, 2))
+        elif k == "golem":
+            charging = self.state == "charge"
+            body = P["body"] if P else (110, 100, 120)
+            dark = P["dark"] if P else (64, 58, 78)
+            acc = P["acc"] if P else (170, 150, 190)
+            gl = P["glow"] if P else (210, 150, 120)
+            legp = (t // 6) % 2
+            shadow(c, X, Y + 8, 1.4)
+            rect_o(c, C(dark), X - 6, Y + 2 - legp, 4, 6)
+            rect_o(c, C(dark), X + 2, Y + 2 - (1 - legp), 4, 6)
+            rect_o(c, C(body), X - 8, Y - 8, 16, 14)
+            pygame.draw.rect(c, C(shade(body, 1.35)), (X - 8, Y - 8, 16, 3))
+            pygame.draw.ellipse(c, C(dark), (X - 5, Y - 13, 10, 7))
+            pygame.draw.rect(c, C(gl) if charging else C(acc), (X - 3 + int(cs * 1.5), Y - 11, 6, 2))
+            for s_ in (-1, 1):
+                arm = 4 + (self.st % 3 if charging else 0)
+                line_o(c, C(body), (X + s_ * 7, Y - 4), (X + s_ * (7 + arm), Y + (6 if charging else 2)), 2)
+            if self.state == "wind":
+                a = self.lock
+                pygame.draw.line(c, C(gl), (X, Y), (X + int(math.cos(a) * 44), Y + int(math.sin(a) * 44)), 1)
+                glow(c, X, Y, 10, gl, 130)
+            if charging:
+                glow(c, X, Y, 18, gl, 160)
         else:
             self.draw_boss(c, X, Y, g, C)
         if self.elite and self.kind != "boss":
@@ -4239,9 +4458,11 @@ class Game:
                 vx_, vy_ = random.uniform(-0.16, 0.16), random.uniform(-0.55, -0.25)
             elif vt == 9:
                 vx_, vy_ = random.uniform(-0.04, 0.04), random.uniform(0.06, 0.14)
+            elif vt == 10:
+                vx_, vy_ = random.uniform(-0.22, 0.22), random.uniform(0.35, 0.72)
             else:
                 vx_, vy_ = random.uniform(-0.1, 0.1), random.uniform(0.15, 0.35)
-            sz = 2 if vt in (4, 5, 6, 7, 8, 9) else 1
+            sz = 2 if vt in (4, 5, 6, 7, 8, 9, 10) else 1
             self.ambient.append([x_, y_, vx_, vy_, random.uniform(0, 6.28), sz])
         random.seed()
         self.room = self.rooms[(0, 0)]
@@ -4601,6 +4822,10 @@ class Game:
                 pool += [("hex", 2)]
             if f >= 11:
                 pool += [("gargoyle", 2)]
+            if f >= 12:
+                pool += [("shocker", 2), ("stinger", 2)]
+            if f >= 14:
+                pool += [("golem", 2), ("shocker", 1)]
         budget = 6 + f * 3 + idx * 1.8 + random.randint(0, 2)
         kinds = []
         guard = 0
