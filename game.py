@@ -5411,8 +5411,8 @@ class Game:
         self.enter_room(None, first=True)
         r.enemies = []
         r.state = "done"
-        r.npc = dict(kind="merchant", name="Rostam", x=28 * T + 8, y=18 * T + 8)
-        r.chest = [6 * T + 8, 7 * T + 8, False]
+        r.npc = dict(kind="merchant", name="Rostam", x=22 * T + 8, y=12 * T + 8)
+        r.chest = [7 * T + 8, 5 * T + 8, False]
         self._spawn_dummy()
 
     def _spawn_dummy(self):
