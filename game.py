@@ -401,7 +401,7 @@ FORMS = [
 ]
 
 BOSSES = [
-    dict(name="VEXIS", col=(115, 55, 145), glow=(255, 90, 220), hp=1.0, spd=0.50,
+    dict(name="VEXIS", col=(120, 175, 215), glow=(190, 235, 255), hp=1.0, spd=0.50,
          style="blink", sig="hexbolt",
          pool=("hexbolt", "ring", "spiral", "aimed"), summon=("grunt", "gunner", "swarmer"), summons=3),
     dict(name="MORROW", col=(60, 105, 150), glow=(110, 220, 255), hp=1.15, spd=0.42,
@@ -425,12 +425,12 @@ BOSSES = [
     dict(name="KHORVAK", col=(206, 168, 96), glow=(255, 210, 120), hp=1.7, spd=0.34,
          style="tank", sig="pound", cdmg=30,
          pool=("pound", "aimed", "ring", "summon"), summon=("grunt", "swarmer"), summons=3),
-    dict(name="STELLARA", col=(205, 214, 245), glow=(175, 200, 255), hp=1.5, spd=0.52,
+    dict(name="STELLARA", col=(235, 216, 150), glow=(255, 232, 150), hp=1.5, spd=0.52,
          style="caster", sig="meteor",
-         pool=("meteor", "ring", "aimed", "summon"), summon=("swarmer", "spitter"), summons=3),
-    dict(name="MAGVETH", col=(168, 58, 40), glow=(255, 130, 50), hp=1.6, spd=0.44,
+         pool=("meteor", "ring", "aimed", "summon"), summon=("aegis", "mender"), summons=3),
+    dict(name="MAGVETH", col=(150, 44, 34), glow=(255, 90, 40), hp=1.6, spd=0.44,
          style="rush", sig="charge2", cdmg=28,
-         pool=("charge2", "aimed", "ring", "summon"), summon=("boomer", "grunt"), summons=3),
+         pool=("charge2", "aimed", "ring", "summon"), summon=("brute", "spitter"), summons=3),
     dict(name="VHALEK", col=(92, 70, 112), glow=(200, 150, 255), hp=1.15, spd=0.52,
          style="blink", sig="hexbolt",
          pool=("hexbolt", "ring", "spiral", "aimed"), summon=("swarmer", "gunner"), summons=3),
@@ -1209,16 +1209,17 @@ class Room:
                 put(rng.randint(9, 20), rng.randint(6, 11), 1, 1, T_CRATE)
             put(9, 13, 1, 1, T_GAS)
         elif pat == "boss8":
-            for (xx, yy) in ((15, 3), (7, 6), (23, 6), (7, 12), (23, 12), (15, 14)):
+            for (xx, yy) in ((23, 9), (21, 13), (15, 13), (9, 13), (7, 9), (9, 5), (15, 5), (21, 5)):
                 put(xx, yy, 1, 1, T_PILLAR)
-            put(11, 9, 1, 1, T_CRATE)
-            put(19, 9, 1, 1, T_CRATE)
-            put(15, 11, 1, 1, T_GAS)
+            for (xx, yy) in ((11, 4), (19, 4), (11, 14), (19, 14)):
+                put(xx, yy, 1, 1, T_CRATE)
         elif pat == "boss9":
             put(11, 7, 8, 4, T_LAVA)
-            for (xx, yy) in ((5, 4), (24, 4), (5, 13), (24, 13), (15, 3)):
+            for (xx, yy) in ((5, 4), (24, 4), (5, 13), (24, 13), (14, 4), (14, 14)):
                 put(xx, yy, 2, 2, T_PILLAR)
-            put(9, 5, 1, 1, T_GAS)
+            for (xx, yy) in ((9, 8), (20, 8), (9, 11), (20, 11)):
+                put(xx, yy, 1, 1, T_LAVA)
+            put(8, 6, 1, 1, T_GAS)
             put(21, 12, 1, 1, T_GAS)
         elif pat == "boss10":
             for (xx, yy) in ((5, 4), (23, 4), (5, 12), (23, 12)):
@@ -1583,34 +1584,41 @@ class Room:
                     y1 = mid[1] + int(math.sin(math.radians(a)) * 34)
                     pygame.draw.line(bg, shade(bglow, 0.8), (x0, y0), (x1, y1), 2)
             elif bv == 8:
-                for rr in (80, 46):
+                for rr in (84, 54, 30):
                     pygame.draw.ellipse(bg, shade(bcol, 0.7), (mid[0] - rr, mid[1] - rr, rr * 2, rr * 2), 1)
-                star = []
-                for i in range(10):
-                    ang = math.radians(-90 + i * 36)
-                    rr = 34 if i % 2 == 0 else 14
-                    star.append((mid[0] + int(math.cos(ang) * rr), mid[1] + int(math.sin(ang) * rr)))
-                pygame.draw.polygon(bg, bglow, star, 2)
+                for i in range(24):
+                    ang = math.radians(i * 15)
+                    pygame.draw.circle(bg, shade(bglow, 0.95),
+                                       (mid[0] + int(math.cos(ang) * 54), mid[1] + int(math.sin(ang) * 54)), 2)
+                ray = []
+                for i in range(24):
+                    ang = math.radians(-90 + i * 15)
+                    rr = 46 if i % 2 == 0 else 24
+                    ray.append((mid[0] + int(math.cos(ang) * rr), mid[1] + int(math.sin(ang) * rr)))
+                pygame.draw.polygon(bg, bglow, ray, 1)
                 for i in range(6):
                     ang = math.radians(i * 60)
-                    pygame.draw.circle(bg, shade(bglow, 0.9), (mid[0] + int(math.cos(ang) * 66), mid[1] + int(math.sin(ang) * 66)), 3)
+                    pygame.draw.circle(bg, bglow, (mid[0] + int(math.cos(ang) * 84), mid[1] + int(math.sin(ang) * 84)), 3)
+                pygame.draw.circle(bg, (255, 250, 220), (mid[0], mid[1]), 6)
             elif bv == 9:
-                for rr in (80, 60):
-                    for a in range(30, 360, 45):
-                        x0 = mid[0] + int(math.cos(math.radians(a)) * rr)
-                        y0 = mid[1] + int(math.sin(math.radians(a)) * rr)
-                        x1 = mid[0] + int(math.cos(math.radians(a + 30)) * rr)
-                        y1 = mid[1] + int(math.sin(math.radians(a + 30)) * rr)
-                        pygame.draw.line(bg, shade(bcol, 0.8), (x0, y0), (x1, y1), 2)
-                flame = [(mid[0], mid[1] - 30), (mid[0] + 16, mid[1] - 8), (mid[0] + 8, mid[1] + 22),
-                         (mid[0], mid[1] + 30), (mid[0] - 8, mid[1] + 22), (mid[0] - 16, mid[1] - 8)]
-                pygame.draw.polygon(bg, bglow, flame, 2)
-                for a in range(0, 360, 30):
-                    x0 = mid[0] + int(math.cos(math.radians(a)) * 36)
-                    y0 = mid[1] + int(math.sin(math.radians(a)) * 36)
-                    x1 = mid[0] + int(math.cos(math.radians(a)) * 46)
-                    y1 = mid[1] + int(math.sin(math.radians(a)) * 46)
-                    pygame.draw.line(bg, shade(bglow, 0.85), (x0, y0), (x1, y1), 2)
+                pygame.draw.ellipse(bg, shade(bcol, 0.6), (mid[0] - 84, mid[1] - 84, 168, 168), 2)
+                pygame.draw.ellipse(bg, shade(bcol, 0.5), (mid[0] - 66, mid[1] - 66, 132, 132), 1)
+                hept = []
+                for i in range(14):
+                    ang = math.radians(-90 + i * (360 / 14))
+                    rr = 58 if i % 2 == 0 else 30
+                    hept.append((mid[0] + int(math.cos(ang) * rr), mid[1] + int(math.sin(ang) * rr)))
+                pygame.draw.polygon(bg, bglow, hept, 2)
+                penta = []
+                for i in range(10):
+                    ang = math.radians(90 + i * 36)
+                    rr = 26 if i % 2 == 0 else 10
+                    penta.append((mid[0] + int(math.cos(ang) * rr), mid[1] + int(math.sin(ang) * rr)))
+                pygame.draw.polygon(bg, shade(bglow, 0.9), penta, 1)
+                pygame.draw.arc(bg, bglow, (mid[0] - 18, mid[1] - 26, 14, 24), 0.5 * math.pi, 1.0 * math.pi, 2)
+                pygame.draw.arc(bg, bglow, (mid[0] + 4, mid[1] - 26, 14, 24), 0.0 * math.pi, 0.5 * math.pi, 2)
+                pygame.draw.circle(bg, shade(bglow, 0.8), (mid[0] - 7, mid[1] - 7), 3)
+                pygame.draw.circle(bg, shade(bglow, 0.8), (mid[0] + 7, mid[1] - 7), 3)
             if bv == 0:
                 for tri in (0, math.pi):
                     poly = [(mid[0] + int(math.cos(tri + i * 2.094) * 42), mid[1] + int(math.sin(tri + i * 2.094) * 42)) for i in range(3)]
@@ -4083,13 +4091,15 @@ class Enemy:
         hx, hy = X - hw_ // 2, Y - 20 + bob
         rect_o(c, C(shade(base, 0.8)), hx, hy, hw_, hh_)
         if v == 0:
-            pygame.draw.polygon(c, C(glowc), [(X - int(8 * m), hy + 2), (X - int(12 * m), hy - 6), (X - int(3 * m), hy)])
-            pygame.draw.polygon(c, C(glowc), [(X + int(8 * m), hy + 2), (X + int(12 * m), hy - 6), (X + int(3 * m), hy)])
+            for s_ in (-1, 1):
+                pygame.draw.polygon(c, C((190, 230, 255)), [(X + s_ * int(4 * m), hy), (X + s_ * int(11 * m), hy - int(12 * m)),
+                                                              (X + s_ * int(7 * m), hy + 3)])
+                pygame.draw.line(c, C((230, 248, 255)), (X + s_ * int(3 * m), hy + hh_), (X + s_ * int(6 * m), hy + hh_ + 5), 1)
             oa = t * 0.09
             for s_ in (0, math.pi):
                 ox_, oy_ = int(X + math.cos(oa + s_) * 13 * m), int(hy - 2 + math.sin(oa + s_) * 5)
-                pygame.draw.circle(c, C(glowc), (ox_, oy_), 2)
-                glow(c, ox_, oy_, 5, glowc, 160)
+                pygame.draw.circle(c, C((190, 235, 255)), (ox_, oy_), 2)
+                glow(c, ox_, oy_, 5, glowc, 150)
         elif v == 1:
             for s_ in (-1, 1):
                 pygame.draw.rect(c, C(shade(base, 1.45)), (X + s_ * int(10 * m) - 1, hy - 5, 3, 6))
@@ -4123,122 +4133,182 @@ class Enemy:
                 pygame.draw.polygon(c, C(shade(base, 0.55)), [(dx_ - 1, hy + hh_), (dx_, hy + hh_ + 5), (dx_ + 1, hy + hh_)])
             glow(c, X + int(6 * m), hy + hh_, 7, glowc, 90)
         elif v == 7:
-            rect_o(c, C(shade(base, 1.35)), X - bw // 2 - 10, Y - 16 + bob, aw + 5, ah + 3)
-            rect_o(c, C(shade(base, 1.35)), X + bw // 2 + 5, Y - 16 + bob, aw + 5, ah + 3)
             for s_ in (-1, 1):
-                pygame.draw.line(c, C(shade(base, 1.15)), (X + s_ * int(6 * m), hy), (X + s_ * int(13 * m), hy - int(11 * m)), 2)
-                pygame.draw.line(c, C(shade(base, 0.8)), (X + s_ * int(8 * m), hy + 3), (X + s_ * int(11 * m), hy + int(8 * m)), 2)
-            glow(c, X, hy + hh_, 8, glowc, 120)
+                pygame.draw.polygon(c, C(shade(base, 1.35)),
+                                    [(X + s_ * int(3 * m), hy - int(2 * m)), (X + s_ * int(12 * m), hy - int(15 * m)),
+                                     (X + s_ * int(6 * m), hy + int(2 * m))])
+                pygame.draw.line(c, C((150, 100, 40)), (X + s_ * int(6 * m), hy + int(4 * m)), (X + s_ * int(12 * m), hy + int(11 * m)), 2)
+            for i in range(4):
+                pygame.draw.rect(c, C(glowc), (X - int(5 * m) + i * int(3 * m), hy + hh_ + 1, 2, 2))
+            glow(c, X, hy - int(4 * m), 10, glowc, 130)
         elif v == 8:
             for s_ in (-1, 1):
-                pygame.draw.polygon(c, C((240, 245, 255)),
-                                    [(X + s_ * int(6 * m), hy + 2), (X + s_ * int(16 * m), hy - 9),
-                                     (X + s_ * int(13 * m), hy + 5)])
-            pygame.draw.ellipse(c, C(glowc), (X - int(9 * m), hy - int(10 * m), int(18 * m), int(6 * m)), 1)
-            for i in range(3):
-                sx = X + int(math.cos(self.t * 0.1 + i * 2.1) * int(10 * m))
-                sy = hy - int(4 * m) + int(math.sin(self.t * 0.1 + i * 2.1) * 3)
-                pygame.draw.circle(c, C(glowc), (sx, sy), 1)
-            glow(c, X, hy - 4, 9, glowc, 130)
+                for yy, ll in ((-16, 34), (-10, 28), (-4, 22)):
+                    pygame.draw.polygon(c, C((255, 224, 150)),
+                                        [(X + s_ * int(6 * m), Y + yy + bob),
+                                         (X + s_ * int(ll * m), Y + yy - 5 + bob),
+                                         (X + s_ * int(6 * m), Y + yy + 7 + bob)])
+            pygame.draw.ellipse(c, C((255, 220, 130)), (X - int(13 * m), hy - int(13 * m), int(26 * m), int(26 * m)), 1)
+            pygame.draw.ellipse(c, C((255, 244, 200)), (X - int(8 * m), hy - int(8 * m), int(16 * m), int(16 * m)), 1)
+            for i in range(8):
+                a = t * 0.04 + i * math.pi / 4
+                pygame.draw.circle(c, C((255, 250, 220)), (int(X + math.cos(a) * 10 * m), int(hy - 1 + math.sin(a) * 10 * m)), 1)
+            glow(c, X, hy - 2, 12, glowc, 150)
         elif v == 9:
             for s_ in (-1, 1):
-                pygame.draw.polygon(c, C((255, 110, 50)),
-                                    [(X + s_ * int(5 * m), hy), (X + s_ * int(12 * m), hy - int(12 * m)),
-                                     (X + s_ * int(8 * m), hy + 3)])
-                pygame.draw.line(c, C((255, 180, 70)), (X + s_ * int(3 * m), hy + hh_),
-                                 (X + s_ * int(6 * m), hy + hh_ + 5), 2)
-            pygame.draw.line(c, C((255, 90, 30)), (X - int(4 * m), Y - 2 + bob), (X + int(4 * m), Y + 4 + bob), 1)
-            glow(c, X, hy + hh_, 9, glowc, 140)
+                fl = int(math.sin(t * 0.16 + s_) * 3)
+                pygame.draw.polygon(c, C(shade(base, 0.5)),
+                                    [(X + s_ * int(8 * m), Y - 9 + bob),
+                                     (X + s_ * int(30 * m), Y - 17 + bob - fl),
+                                     (X + s_ * int(25 * m), Y - 3 + bob + fl),
+                                     (X + s_ * int(12 * m), Y + 2 + bob)])
+                pygame.draw.line(c, C(shade(base, 0.72)), (X + s_ * int(8 * m), Y - 7 + bob),
+                                 (X + s_ * int(27 * m), Y - 15 + bob - fl), 1)
+            for s_ in (-1, 1):
+                pygame.draw.arc(c, C((38, 24, 32)),
+                                (X + s_ * int(6 * m) - int(8 * m), hy - int(14 * m), int(16 * m), int(16 * m)),
+                                0.15 * math.pi, 0.95 * math.pi, 2)
+                pygame.draw.polygon(c, C(shade(base, 1.25)),
+                                    [(X + s_ * int(4 * m), hy), (X + s_ * int(9 * m), hy - int(13 * m)),
+                                     (X + s_ * int(6 * m), hy)])
+            pygame.draw.line(c, C((255, 100, 30)), (X - int(6 * m), hy), (X + int(6 * m), hy), 1)
+            for i in range(3):
+                pygame.draw.line(c, C(shade(base, 0.42)), (X - int(3 * m) + i * 2, hy + hh_ - 1),
+                                 (X - int(3 * m) + i * 2 + 2, hy + hh_ + 4), 1)
+            for s_ in (-1, 1):
+                pygame.draw.line(c, C((255, 130, 45)), (X + s_ * int(3 * m), Y - 3 + bob),
+                                 (X + s_ * int(7 * m), Y + 5 + bob), 1)
+            pygame.draw.line(c, C((228, 206, 168)), (X + int(14 * m), Y + 2 + bob), (X + int(14 * m), Y - 9 + bob), 1)
+            pygame.draw.polygon(c, C((255, 150, 55)),
+                                [(X + int(14 * m), Y - 9 + bob), (X + int(11 * m), Y - 12 + bob),
+                                 (X + int(17 * m), Y - 12 + bob)])
+            glow(c, X, hy + hh_, 11, glowc, 150)
         elif v == 10:
-            pygame.draw.polygon(c, C(shade(base, 0.6)), [(X - int(7 * m), hy - 1), (X, hy - int(9 * m)), (X + int(7 * m), hy - 1)])
-            for i in range(2):
-                wx = int(X + (i - 0.5) * 9 * m)
-                pygame.draw.circle(c, C(glowc), (wx, hy - int(4 * m) + (t // 10) % 3), 1)
-            glow(c, X, hy - 2, 9, glowc, 120)
+            for s_ in (-1, 1):
+                pygame.draw.line(c, C(shade(base, 1.5)), (X + s_ * int(3 * m), hy), (X + s_ * int(9 * m), hy - int(11 * m)), 2)
+                pygame.draw.line(c, C(shade(base, 1.5)), (X + s_ * int(6 * m), hy), (X + s_ * int(12 * m), hy - int(6 * m)), 2)
+            pygame.draw.ellipse(c, C((28, 38, 30)), (X - int(6 * m), hy + 2, int(12 * m), int(6 * m)))
+            for s_ in (-1, 1):
+                pygame.draw.circle(c, C(glowc), (X + s_ * int(3 * m), hy + 4), 2)
+            for i in range(3):
+                a = t * 0.05 + i * 2.1
+                pygame.draw.circle(c, C(shade(glowc, 1.2)), (int(X + math.cos(a) * 8 * m), int(hy - int(6 * m) + math.sin(a) * 3)), 1)
+            glow(c, X, hy - 2, 10, glowc, 130)
         elif v == 11:
             for s_ in (-1, 1):
-                for i in range(3):
-                    pygame.draw.line(c, C((70, 170, 70)), (X + s_ * int((3 + i * 2) * m), hy + hh_ - 2),
-                                     (X + s_ * int((6 + i * 2) * m), hy + hh_ + 3 + i), 1)
-            pygame.draw.circle(c, C((160, 255, 150)), (X, hy - 4), 2)
-            glow(c, X, hy - 2, 8, glowc, 110)
+                for i in range(4):
+                    pygame.draw.line(c, C((58, 150, 58)), (X + s_ * int((2 + i * 2) * m), hy - int(2 * m)),
+                                     (X + s_ * int((5 + i * 2) * m), hy - int(4 * m) - i), 2)
+            pygame.draw.polygon(c, C((130, 220, 95)), [(X, hy - int(13 * m)), (X + 3, hy - int(6 * m)), (X - 3, hy - int(6 * m))])
+            glow(c, X, hy - 3, 8, glowc, 110)
         elif v == 12:
             for s_ in (-1, 1):
-                rect_o(c, C(shade(base, 1.4)), X + s_ * int(9 * m) - 3, hy - int(6 * m), 6, 8)
-            for i in range(3):
-                pygame.draw.rect(c, C((255, 200, 120)), (X - 3 + i * 3, hy - int(7 * m), 1, 2))
+                rect_o(c, C(shade(base, 1.4)), X + s_ * int(9 * m) - 3, hy - int(7 * m), 6, 9)
+            for i in range(4):
+                pygame.draw.rect(c, C((255, 200, 120)), (X - int(5 * m) + i * int(3 * m), hy - int(7 * m), 1, 2))
+            pygame.draw.line(c, C((255, 140, 55)), (X - int(5 * m), hy + hh_ - 1), (X + int(5 * m), hy + hh_ - 1), 1)
+            pygame.draw.polygon(c, C(shade(base, 0.5)), [(X - int(4 * m), Y - 4 + bob), (X, Y + 6 + bob), (X + int(4 * m), Y - 4 + bob)])
             glow(c, X, hy + hh_, 9, glowc, 130)
         elif v == 13:
             for s_ in (-1, 1):
-                pygame.draw.polygon(c, C((200, 240, 255)),
-                                    [(X + s_ * int(5 * m), hy), (X + s_ * int(9 * m), hy - int(10 * m)),
-                                     (X + s_ * int(3 * m), hy - int(3 * m))])
-            for i in range(3):
-                pygame.draw.line(c, C((160, 220, 250)), (X + (i - 1) * 3, hy + hh_), (X + (i - 1) * 4, hy + hh_ + 4), 1)
-            glow(c, X, hy - 3, 8, glowc, 110)
-        elif v == 14:
-            pygame.draw.polygon(c, C(shade(base, 1.35)), [(X - int(9 * m), hy), (X, hy - int(9 * m)), (X + int(9 * m), hy)])
-            pygame.draw.line(c, C((255, 220, 120)), (X - int(7 * m), hy + 2), (X + int(7 * m), hy + 2), 2)
+                for i in range(3):
+                    pygame.draw.polygon(c, C((210, 245, 255)),
+                                        [(X + s_ * int((3 + i * 2) * m), hy), (X + s_ * int((5 + i * 2) * m), hy - int(12 * m)),
+                                         (X + s_ * int((5 + i * 2) * m), hy)])
             for i in range(4):
-                pygame.draw.rect(c, C(shade(base, 1.2)), (X - int(6 * m) + i * int(3 * m), hy + hh_ - 1, 1, 3))
-            glow(c, X, hy - 3, 8, glowc, 120)
-        elif v == 15:
-            pygame.draw.circle(c, C((28, 10, 48)), (X, hy - 2), int(4 * m))
-            for i in range(5):
-                a = t * 0.06 + i * 1.257
-                pygame.draw.circle(c, C(glowc), (int(X + math.cos(a) * 8 * m), int(hy - 2 + math.sin(a) * 4)), 1)
-            glow(c, X, hy - 2, 10, glowc, 140)
-        elif v == 16:
+                pygame.draw.line(c, C((180, 230, 255)), (X + (i - 2) * 3, hy + hh_), (X + (i - 2) * 4, hy + hh_ + 5), 1)
+            glow(c, X, hy - 3, 9, glowc, 120)
+        elif v == 14:
             for s_ in (-1, 1):
-                pygame.draw.ellipse(c, C((120, 220, 180)), (X + s_ * int(4 * m) - 4, hy - int(7 * m), 8, 7))
-                pygame.draw.rect(c, C((80, 150, 120)), (X + s_ * int(4 * m) - 1, hy - int(3 * m), 2, 4))
-            pygame.draw.circle(c, C((205, 255, 225)), (X, hy - 4), 2)
-            glow(c, X, hy - 2, 8, glowc, 120)
+                for i in range(3):
+                    pygame.draw.line(c, C(shade(base, 0.6)), (X + s_ * int(4 * m), hy + int(3 * m)),
+                                     (X + s_ * int(15 * m), hy + int((6 - i * 2) * m)), 2)
+            pygame.draw.polygon(c, C((20, 30, 25)), [(X - int(7 * m), hy + int(4 * m)), (X, hy + int(11 * m)), (X + int(7 * m), hy + int(4 * m))])
+            for i in range(5):
+                pygame.draw.line(c, C((200, 230, 200)), (X + (i - 2) * int(2 * m), hy + int(5 * m)),
+                                 (X + (i - 2) * int(2 * m) + 1, hy + int(7 * m)), 1)
+            pygame.draw.polygon(c, C(shade(base, 1.4)), [(X - int(3 * m), hy), (X, hy - int(11 * m)), (X + int(3 * m), hy)])
+            glow(c, X, hy + int(4 * m), 9, glowc, 130)
+        elif v == 15:
+            for i in range(6):
+                a = t * 0.06 + i * math.pi / 3
+                pygame.draw.circle(c, C((150, 100, 220)), (int(X + math.cos(a) * 11 * m), int(hy - int(3 * m) + math.sin(a) * 6)), 3)
+                pygame.draw.circle(c, C((240, 210, 255)), (int(X + math.cos(a) * 11 * m), int(hy - int(3 * m) + math.sin(a) * 6)), 1)
+            pygame.draw.ellipse(c, C((15, 5, 30)), (X - int(6 * m), hy - int(5 * m), int(12 * m), int(10 * m)))
+            pygame.draw.circle(c, C((230, 180, 255)), (X, hy - int(3 * m)), 4)
+            pygame.draw.circle(c, C((28, 10, 48)), (X, hy - int(3 * m)), 2)
+            glow(c, X, hy - int(3 * m), 11, glowc, 160)
+        elif v == 16:
+            pygame.draw.ellipse(c, C((110, 210, 170)), (X - int(9 * m), hy - int(11 * m), int(18 * m), int(11 * m)))
+            pygame.draw.ellipse(c, C((70, 140, 110)), (X - int(6 * m), hy - int(6 * m), int(12 * m), int(5 * m)))
+            for i in range(4):
+                a = t * 0.04 + i * 1.9
+                pygame.draw.circle(c, C((205, 255, 225)), (int(X + math.cos(a) * 9 * m), int(hy - int(9 * m) + math.sin(a) * 4)), 1)
+            pygame.draw.circle(c, C((220, 255, 235)), (X, hy - 3), 2)
+            glow(c, X, hy - 3, 9, glowc, 120)
         elif v == 17:
             for s_ in (-1, 1):
                 for i in range(3):
                     pygame.draw.polygon(c, C(shade(base, 1.2 + i * 0.15)),
-                                        [(X + s_ * int((4 + i * 2) * m), hy + hh_ - 2),
-                                         (X + s_ * int((7 + i * 2) * m), hy + hh_ - 2 - i * 2),
-                                         (X + s_ * int((4 + i * 2) * m), hy + hh_ + 2)])
-            pygame.draw.circle(c, C((185, 240, 255)), (X, hy - 4), 2)
+                                        [(X + s_ * int((4 + i * 2) * m), hy - int(4 * m)),
+                                         (X + s_ * int((7 + i * 2) * m), hy - int(4 * m) - 3 - i),
+                                         (X + s_ * int((4 + i * 2) * m), hy - int(4 * m) + 2)])
+            for s_ in (-1, 1):
+                pygame.draw.line(c, C((185, 240, 255)), (X + s_ * int(3 * m), hy + int(5 * m)), (X + s_ * int(10 * m), hy + int(9 * m)), 1)
+            pygame.draw.polygon(c, C(shade(base, 0.6)), [(X - int(5 * m), hy + hh_ - 1), (X, hy + hh_ + 4), (X + int(5 * m), hy + hh_ - 1)])
             glow(c, X, hy - 2, 8, glowc, 120)
         elif v == 18:
             for s_ in (-1, 1):
-                pygame.draw.line(c, C((58, 48, 44)), (X + s_ * int(4 * m), hy), (X + s_ * int(7 * m), hy + int(6 * m)), 2)
+                for i in range(3):
+                    pygame.draw.polygon(c, C((70, 58, 52)), [(X + s_ * int((3 + i * 2) * m), hy),
+                                                               (X + s_ * int((5 + i * 2) * m), hy - int(8 * m)),
+                                                               (X + s_ * int((5 + i * 2) * m), hy)])
             for i in range(4):
-                pygame.draw.rect(c, C((255, 120, 60)), (X - 3 + i * 2, hy - 3, 1, 2))
+                pygame.draw.rect(c, C((255, 130, 60)), (X - int(4 * m) + i * int(2 * m), hy - int(4 * m), 1, 2))
+            for i in range(3):
+                pygame.draw.line(c, C((255, 90, 40)), (X - int(4 * m) + i * int(3 * m), Y + 3 + bob), (X - int(4 * m) + i * int(3 * m) + 1, Y + 6 + bob), 1)
             glow(c, X, hy + hh_, 9, glowc, 130)
         elif v == 19:
             for s_ in (-1, 1):
                 for i in range(3):
-                    pygame.draw.line(c, C(glowc), (X + s_ * int(3 * m), hy + i * 3),
-                                     (X + s_ * int(6 + i * 2) * m + s_ * i, hy + i * 3 - 4), 1)
-            pygame.draw.circle(c, C((230, 210, 255)), (X, hy - 4), 2)
+                    pygame.draw.line(c, C((200, 160, 255)), (X + s_ * int(3 * m), hy + int(3 * m)),
+                                     (X + s_ * int((6 + i * 2) * m) + s_ * i, hy - int(4 * m)), 1)
+                pygame.draw.polygon(c, C((230, 210, 255)), [(X + s_ * int(2 * m), hy - int(10 * m)), (X + s_ * int(7 * m), hy - int(4 * m)), (X + s_ * int(2 * m), hy - int(3 * m))])
+            pygame.draw.circle(c, C((240, 225, 255)), (X, hy - 4), 2)
             glow(c, X, hy - 2, 9, glowc, 150)
         elif v == 20:
             for s_ in (-1, 1):
-                pygame.draw.polygon(c, C((190, 245, 255)),
-                                    [(X + s_ * int(3 * m), hy), (X + s_ * int(8 * m), hy - int(8 * m)),
-                                     (X + s_ * int(5 * m), hy + int(2 * m))])
+                for i in range(2):
+                    pygame.draw.polygon(c, C((190, 245, 255)), [(X + s_ * int((2 + i * 3) * m), hy - int(3 * m)),
+                                                                   (X + s_ * int((7 + i * 3) * m), hy - int(10 * m)),
+                                                                   (X + s_ * int((5 + i * 2) * m), hy)])
+                pygame.draw.line(c, C((235, 255, 255)), (X + s_ * int(4 * m), hy - int(9 * m)), (X + s_ * int(6 * m), hy - int(2 * m)), 1)
             pygame.draw.circle(c, C((235, 255, 255)), (X, hy - 4), 2)
-            glow(c, X, hy - 3, 8, glowc, 130)
+            glow(c, X, hy - 3, 9, glowc, 130)
         elif v == 21:
-            pygame.draw.ellipse(c, C((255, 230, 150)), (X - int(10 * m), hy - int(9 * m), int(20 * m), int(6 * m)), 1)
-            for i in range(5):
-                a = i * math.pi / 4
-                pygame.draw.line(c, C(glowc), (X + int(math.cos(a) * 5 * m), hy + int(math.sin(a) * 3 * m)),
-                                 (X + int(math.cos(a) * 11 * m), hy + int(math.sin(a) * 6 * m)), 1)
-            glow(c, X, hy - 4, 9, glowc, 140)
+            for s_ in (-1, 1):
+                for i, ll in enumerate((26, 20)):
+                    pygame.draw.polygon(c, C((255, 228, 150)),
+                                        [(X + s_ * int(5 * m), Y - 12 + bob),
+                                         (X + s_ * int(ll * m), Y - 14 + bob - i * 2),
+                                         (X + s_ * int(5 * m), Y - 4 + bob)])
+            pygame.draw.ellipse(c, C((255, 235, 160)), (X - int(11 * m), hy - int(11 * m), int(22 * m), int(22 * m)), 1)
+            for i in range(6):
+                a = i * math.pi / 3
+                pygame.draw.line(c, C(glowc), (X + int(math.cos(a) * 4 * m), hy + int(math.sin(a) * 4 * m)),
+                                 (X + int(math.cos(a) * 9 * m), hy + int(math.sin(a) * 9 * m)), 1)
+            glow(c, X, hy - 3, 10, glowc, 150)
         elif v == 22:
             for s_ in (-1, 1):
-                pygame.draw.polygon(c, C((255, 120, 60)),
-                                    [(X + s_ * int(4 * m), hy), (X + s_ * int(11 * m), hy - int(11 * m)),
-                                     (X + s_ * int(7 * m), hy + 3)])
+                for i in range(2):
+                    pygame.draw.polygon(c, C((255, 120, 55)),
+                                        [(X + s_ * int((3 + i * 2) * m), hy), (X + s_ * int((8 + i * 3) * m), hy - int(13 * m)),
+                                         (X + s_ * int((8 + i * 2) * m), hy + 2)])
                 for i in range(3):
-                    pygame.draw.line(c, C((255, 90, 30)), (X + s_ * int((3 + i * 2) * m), Y - 2 + bob),
-                                     (X + s_ * int((5 + i * 2) * m), Y + 3 + bob), 1)
-            glow(c, X, hy + hh_, 10, glowc, 150)
+                    pygame.draw.line(c, C((255, 80, 30)), (X + s_ * int((3 + i * 2) * m), Y - 2 + bob),
+                                     (X + s_ * int((5 + i * 2) * m), Y + 4 + bob), 1)
+            pygame.draw.polygon(c, C(shade(base, 0.5)), [(X - int(5 * m), hy + hh_ - 1), (X, hy + hh_ + 4), (X + int(5 * m), hy + hh_ - 1)])
+            glow(c, X, hy + hh_, 11, glowc, 160)
         else:
             for s_ in (-1, 1):
                 pygame.draw.line(c, C(shade(base, 0.45)), (X + s_ * int(4 * m), hy + hh_ - 1),
