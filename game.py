@@ -4438,6 +4438,7 @@ class Game:
         self.camx = self.camy = 0.0
         self.floor_seed = random.randrange(1 << 30)
         self.dialog = None
+        self.help = False
         self.tip_i = 0
         self.shop_msg = ""
         self.gen_floor()
@@ -5318,7 +5319,7 @@ class Game:
         self.state = "play"
 
     def key_action(self, p, k, ks):
-        if k in (pygame.K_k, pygame.K_x):
+        if k == pygame.K_x:
             p.special(self)
         elif k in (pygame.K_SPACE, pygame.K_LSHIFT, pygame.K_RSHIFT):
             p.start_roll(self, ks)
@@ -5399,6 +5400,8 @@ class Game:
                     if self.mode == "solo":
                         self.save_game()
                     self.state = "menu"
+                elif k == pygame.K_k:
+                    self.help = not self.help
                 else:
                     self.key_action(p, k, KState(self.pressed))
             elif self.state == "pause":
@@ -5895,6 +5898,8 @@ class Game:
         if self.mode == "client":
             return
         if self.state != "play":
+            return
+        if self.help:
             return
         if self.hitstop > 0:
             self.hitstop -= 1
@@ -6723,6 +6728,8 @@ class Game:
                 if self.save_info and self.mode == "solo":
                     text(screen, "C = continue from your last save  (Floor %d)" % self.save_info["floor"], 30, SW // 2, 540,
                          (150, 255, 180), center=True)
+        if self.help:
+            self._help_panel()
 
     def draw_shop(self, s):
         self.overlay(185)
@@ -6860,13 +6867,55 @@ class Game:
         text(screen, "PAUSED", 58, c, panel.top + 70, (150, 210, 255), center=True)
         text(screen, "Press P or Esc to resume", 22, c, panel.top + 112, (190, 190, 225), center=True)
         text(screen, "WASD move     Arrows aim + J fire     SHIFT roll", 22, c, panel.top + 170, (205, 205, 235), center=True)
-        text(screen, "K special     TAB weapon     F talk / shop", 22, c, panel.top + 204, (205, 205, 235), center=True)
+        text(screen, "X special     TAB weapon     F talk / shop     K = guide", 22, c, panel.top + 204, (205, 205, 235), center=True)
         text(screen, "1-5 morph forms     Q = Shayan", 22, c, panel.top + 238, (205, 205, 235), center=True)
         text(screen, "S / F5 save     M save + menu", 24, c, panel.top + 300, (150, 255, 185), center=True)
         text(screen, "SOUND %d%%     + / - volume" % int(round(VOL * 100)), 24, c, panel.top + 340, (150, 255, 185), center=True)
 
+    def _help_panel(self):
+        bd = pygame.Surface((SW, SH))
+        bd.fill((10, 10, 26))
+        bd.set_alpha(210)
+        screen.blit(bd, (0, 0))
+        pw, ph = 840, 470
+        panel = pygame.Rect(SW // 2 - pw // 2, 360 - ph // 2, pw, ph)
+        glow(screen, panel.centerx, panel.centery, 300, (120, 180, 235), 55)
+        pygame.draw.rect(screen, (22, 22, 44), panel, border_radius=18)
+        pygame.draw.rect(screen, (120, 170, 230), panel, 3, border_radius=18)
+        text(screen, "CONTROLS", 54, panel.centerx, panel.top + 52, (150, 210, 255), center=True)
+        text(screen, "Press K to close", 20, panel.centerx, panel.top + 96, (170, 170, 205), center=True)
+        pygame.draw.line(screen, (58, 58, 96), (panel.x + 50, panel.top + 130), (panel.right - 50, panel.top + 130), 1)
+        left = [
+            ("W A S D", "Move"),
+            ("J  /  Z", "Fire"),
+            ("Arrows", "Aim + fire"),
+            ("SPACE / SH", "Roll / dash"),
+            ("1 - 5", "Morph form"),
+            ("Q", "Revert to base"),
+            ("X", "Special (energy)"),
+        ]
+        right = [
+            ("TAB / B", "Switch weapon"),
+            ("F", "Talk / shop"),
+            ("S / F5", "Save (pause)"),
+            ("P / ESC", "Pause"),
+            ("K", "This guide"),
+            ("+ / -", "Volume"),
+        ]
+        def row(col, key, label, x, y):
+            text(screen, key, 24, x, y, (150, 220, 255))
+            text(screen, label, 24, x + 220, y, WHITE)
+        cx1 = panel.x + 60
+        cx2 = panel.x + pw // 2 + 30
+        y = panel.top + 160
+        for key, label in left:
+            row(0, key, label, cx1, y)
+            y += 44
+        y = panel.top + 160
+        for key, label in right:
+            row(1, key, label, cx2, y)
+            y += 44
 
-# ------------------------------------------------------------------ online relay
 
 
 HUB_URL = (os.environ.get("AX_HUB_URL") or os.environ.get("MORPH_HUB_URL")
