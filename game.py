@@ -483,10 +483,10 @@ WEAPONS = [
 
 def _weapon_slots(p):
     n = len(p.weapons)
-    slot_w, slot_h, gap = 84, 60, 14
+    slot_w, slot_h, gap = 84, 74, 14
     total = n * slot_w + max(0, n - 1) * gap
     x0 = (SW - total) // 2
-    yb = SH - 120
+    yb = SH - 114
     return [(idx, pygame.Rect(x0 + j * (slot_w + gap), yb, slot_w, slot_h))
             for j, idx in enumerate(p.weapons)]
 
@@ -6226,8 +6226,8 @@ class Game:
                     glow(s, rr.centerx, rr.centery, 34, gl, 80)
                 pygame.draw.rect(s, (38, 36, 58) if sel else (22, 20, 38), rr, border_radius=10)
                 pygame.draw.rect(s, gl if sel else (78, 74, 112), rr, 3 if sel else 1, border_radius=10)
-                s.blit(_weapon_icon(idx), (rr.centerx - 19, rr.centery - 14))
-                text(s, WEAPONS[idx]["name"], 15, rr.centerx, rr.y + rr.h + 3, gl if sel else (175, 175, 205), center=True)
+                s.blit(_weapon_icon(idx), (rr.centerx - 19, rr.centery - 16))
+                text(s, WEAPONS[idx]["name"], 15, rr.centerx, rr.y + rr.h - 12, gl if sel else (175, 175, 205), center=True)
         if p.morph_cd > 60:
             text(s, "DEVICE COOLING %.1fs" % (p.morph_cd / 60), 20, 16, 256, (255, 150, 90))
         text(s, "SCORE %d" % self.score, 40, SW - 18, 14, (255, 240, 150), right=True)
