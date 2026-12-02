@@ -384,19 +384,19 @@ FORMS = [
          fire_cd=12, sp_cost=15, sp_cd=50, key="Q", desc="Pick-up weapons / Piercing charge shot",
          passive="TAB switches weapons"),
     dict(name="EMBER", col=(225, 85, 30), skin=(255, 170, 40), accent=(255, 225, 80), speed=1.2, armor=1.0,
-         fire_cd=5, sp_cost=30, sp_cd=70, key="1", desc="Flamethrower / Fire nova",
+         fire_cd=4, sp_cost=24, sp_cd=52, key="1", desc="Flamethrower / Fire nova",
          passive="Fire spreads between nearby foes"),
-    dict(name="BASALT", col=(125, 116, 106), skin=(150, 140, 130), accent=(255, 160, 50), speed=0.85, armor=0.55,
-         fire_cd=26, sp_cost=35, sp_cd=80, key="2", desc="Smash cone / Ground slam",
+    dict(name="BASALT", col=(125, 116, 106), skin=(150, 140, 130), accent=(255, 160, 50), speed=0.92, armor=0.5,
+         fire_cd=19, sp_cost=28, sp_cd=58, key="2", desc="Smash cone / Ground slam",
          passive="Immune to knockback"),
-    dict(name="ZEPHYR", col=(40, 185, 170), skin=(30, 150, 140), accent=(240, 255, 255), speed=1.9, armor=1.25,
-         fire_cd=7, sp_cost=20, sp_cd=45, key="3", desc="Rapid shots / Dash strike",
+    dict(name="ZEPHYR", col=(40, 185, 170), skin=(30, 150, 140), accent=(240, 255, 255), speed=2.0, armor=1.2,
+         fire_cd=5, sp_cost=16, sp_cd=34, key="3", desc="Rapid shots / Dash strike",
          passive="Roll recharges much faster"),
-    dict(name="VOLT", col=(125, 90, 235), skin=(170, 130, 255), accent=(255, 255, 110), speed=1.25, armor=1.0,
-         fire_cd=16, sp_cost=40, sp_cd=90, key="4", desc="Chain lightning / Storm",
+    dict(name="VOLT", col=(125, 90, 235), skin=(170, 130, 255), accent=(255, 255, 110), speed=1.35, armor=1.0,
+         fire_cd=11, sp_cost=28, sp_cd=62, key="4", desc="Chain lightning / Storm",
          passive="Lightning chains to 4 targets"),
-    dict(name="GLACIA", col=(110, 185, 235), skin=(190, 235, 255), accent=(235, 250, 255), speed=1.2, armor=0.9,
-         fire_cd=14, sp_cost=35, sp_cd=80, key="5", desc="Ice shards / Deep freeze",
+    dict(name="GLACIA", col=(110, 185, 235), skin=(190, 235, 255), accent=(235, 250, 255), speed=1.3, armor=0.85,
+         fire_cd=9, sp_cost=26, sp_cd=56, key="5", desc="Ice shards / Deep freeze",
          passive="Frozen foes take +40% damage"),
 ]
 
@@ -2069,11 +2069,11 @@ class Player:
                 sfx("rocket")
         elif self.form == 1:
             for _ in range(2):
-                g.fire_bullet(mx_, my_, a + random.uniform(-0.26, 0.26), random.uniform(2.3, 3.0), 4.2 * d * cm, "p",
+                g.fire_bullet(mx_, my_, a + random.uniform(-0.26, 0.26), random.uniform(2.3, 3.0), 6.5 * d * cm, "p",
                               (255, random.randint(110, 210), 40), 3, 22, 99, "flame", crit=crit, burn=True)
             sfx("flame")
         elif self.form == 2:
-            g.melee(self, a, 30, 1.25, 28 * d * cm, 3.6, 16)
+            g.melee(self, a, 34, 1.3, 42 * d * cm, 3.8, 16)
             self.kx += math.cos(a) * 0.8
             self.ky += math.sin(a) * 0.8
             sfx("punch")
@@ -2081,14 +2081,14 @@ class Player:
             self.flip = 1 - self.flip
             off = 3 if self.flip else -3
             ox, oy = -math.sin(a) * off, math.cos(a) * off
-            g.fire_bullet(mx_ + ox, my_ + oy, a + random.uniform(-0.05, 0.05), 5.6, 4.8 * d * cm, "p", acc, 2, 34,
+            g.fire_bullet(mx_ + ox, my_ + oy, a + random.uniform(-0.05, 0.05), 5.6, 7.5 * d * cm, "p", acc, 2, 34,
                           self.pierce, "bolt", crit=crit)
             sfx("shot")
         elif self.form == 4:
             g.zap(self, a, d * cm)
             sfx("zap")
         else:
-            g.fire_bullet(mx_, my_, a, 4.2, 8 * d * cm, "p", (170, 235, 255), 3, 55, 1 + self.pierce, "ice",
+            g.fire_bullet(mx_, my_, a, 4.6, 13 * d * cm, "p", (170, 235, 255), 3, 55, 1 + self.pierce, "ice",
                           crit=crit, freeze=40)
             sfx("zap")
         g.fx.append(dict(t="flash", x=mx_, y=my_, r=5, life=4, max=4, col=acc))
@@ -2114,7 +2114,7 @@ class Player:
             g.fx.append(dict(t="ring", x=self.x, y=self.y, r=3, maxr=50, life=16, max=16, col=(255, 240, 120)))
             for e in g.room.enemies:
                 if not e.dead and math.hypot(e.x - self.x, e.y - self.y) < 72 + e.rad:
-                    e.hurt(g, 34 * d, math.atan2(e.y - self.y, e.x - self.x), 3.5, 20, burn=True)
+                    e.hurt(g, 52 * d, math.atan2(e.y - self.y, e.x - self.x), 4.0, 24, burn=True)
             g.clear_enemy_bullets(self.x, self.y, 72)
             g.burst(self.x, self.y, (255, 150, 40), 40, 3.2, 38, 3, 0)
             g.shake = max(g.shake, 6)
@@ -2123,7 +2123,7 @@ class Player:
             g.fx.append(dict(t="ring", x=self.x, y=self.y, r=6, maxr=58, life=20, max=20, col=(190, 160, 110)))
             for e in g.room.enemies:
                 if not e.dead and math.hypot(e.x - self.x, e.y - self.y) < 58 + e.rad:
-                    e.hurt(g, 40 * d, math.atan2(e.y - self.y, e.x - self.x), 5.0, 45)
+                    e.hurt(g, 66 * d, math.atan2(e.y - self.y, e.x - self.x), 5.0, 45)
             g.clear_enemy_bullets(self.x, self.y, 58)
             g.burst(self.x, self.y, (180, 160, 120), 30, 2.8, 30, 3, 0.05)
             g.room.decal(self.x, self.y, 14)
@@ -2140,7 +2140,7 @@ class Player:
             for e in g.room.enemies:
                 if not e.dead and e.spawn_t <= 0:
                     g.bolt(e.x + random.randint(-12, 12), e.y - 90, e.x, e.y, (255, 255, 130), 2)
-                    e.hurt(g, 28 * d, None, 0, 50)
+                    e.hurt(g, 46 * d, None, 0, 50)
             g.shake = max(g.shake, 7)
             sfx("boom")
         else:
@@ -2148,8 +2148,8 @@ class Player:
             g.fx.append(dict(t="ring", x=self.x, y=self.y, r=3, maxr=60, life=18, max=18, col=WHITE))
             for e in g.room.enemies:
                 if not e.dead and math.hypot(e.x - self.x, e.y - self.y) < 88 + e.rad:
-                    e.hurt(g, 18 * d, None, 0, 0)
-                    e.freeze(120)
+                    e.hurt(g, 30 * d, None, 0, 0)
+                    e.freeze(150)
             g.clear_enemy_bullets(self.x, self.y, 88)
             g.burst(self.x, self.y, (200, 240, 255), 40, 3.0, 38, 2, 0.02)
             g.shake = max(g.shake, 5)
@@ -4514,7 +4514,7 @@ class Game:
         cur = min(cands, key=lambda e: math.hypot(e.x - p.x, e.y - p.y))
         px, py = hx, hy
         used = []
-        dmg = 12 * dm
+        dmg = 18 * dm
         for _ in range(4):
             self.bolt(px, py, cur.x, cur.y, (255, 255, 120))
             cur.hurt(self, dmg, math.atan2(cur.y - py, cur.x - px), 1.5, 8)
