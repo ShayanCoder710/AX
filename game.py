@@ -2307,6 +2307,7 @@ ETYPES = {
     "stinger": dict(hp=22, spd=1.35, hw=4, rad=6, val=190, touch=5, cost=2.4),
     "golem":   dict(hp=74, spd=0.55, hw=7, rad=10, val=320, touch=13, cost=4.2),
     "boss":    dict(hp=650, spd=0.5, hw=10, rad=14, val=3000, touch=14, cost=0),
+    "dummy":   dict(hp=90, spd=0.0, hw=5, rad=7, val=0, touch=0, cost=1.0),
 }
 FLOOR_POOLS = {
     1: [("grunt", 4), ("gunner", 3), ("swarmer", 2)],
@@ -2329,6 +2330,15 @@ BOSS_BIOME = {"desert": 7, "celestial": 8, "inferno": 9}
 THEME_BOSS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 0, 1, 2, 3]
 CYCLE_THEMES = [6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 16]
 WIN_FLOOR = 50
+TRAIN_STEPS = [
+    ("MOVE", "MOVE WITH  WASD / ARROWS"),
+    ("FIRE", "AIM WITH ARROWS AND HOLD J TO SHOOT"),
+    ("ROLL", "DODGE WITH SHIFT OR SPACE"),
+    ("MORPH", "TAKE AN ALIEN FORM WITH 1 2 3 4 5"),
+    ("SPECIAL", "USE YOUR SPECIAL WITH X"),
+    ("KILL", "SHOOT DOWN THE TRAINING DUMMY"),
+    ("DONE", "ALL OBJECTIVES COMPLETE"),
+]
 
 def cycle_theme(f):
     return CYCLE_THEMES[((f - 7) // 2) % len(CYCLE_THEMES)]
@@ -2654,6 +2664,11 @@ class Enemy:
             if self.st > 28:
                 self.state = "move"
                 self.atk_cd = int(random.randint(60, 110) * self.cdscale)
+
+    def ai_dummy(self, g, p, room, dx, dy, dist):
+        if self.t % 45 == 0:
+            self.wbase = random.uniform(0, 6.283)
+        self.walk(g, math.cos(self.wbase) * 0.26, math.sin(self.wbase) * 0.26)
 
     def ai_gunner(self, g, p, room, dx, dy, dist):
         los = room.los(self.x, self.y, p.x, p.y)
@@ -4046,6 +4061,15 @@ class Enemy:
                 glow(c, X, Y, 10, gl, 130)
             if charging:
                 glow(c, X, Y, 18, gl, 160)
+        elif k == "dummy":
+            shadow(c, X, Y + 7, 1.4)
+            pygame.draw.rect(c, C((120, 90, 55)), (X - 2, Y - 6, 4, 12))
+            for s_ in (-1, 1):
+                line_o(c, C((120, 90, 55)), (X + s_ * 4, Y - 5), (X + s_ * 9, Y - 9), 2)
+            circ_o(c, C((150, 230, 255)), X, Y - 9, 7)
+            pygame.draw.circle(c, C((40, 70, 90)), (X, Y - 9), 4)
+            pygame.draw.circle(c, C((255, 255, 255)), (X, Y - 9), 1)
+            glow(c, X, Y - 9, 12, (120, 220, 255), 60)
         else:
             self.draw_boss(c, X, Y, g, C)
         if self.elite and self.kind != "boss":
@@ -4449,6 +4473,13 @@ class Game:
         self.help = False
         self.tip_i = 0
         self.shop_msg = ""
+        self.training = False
+        self.train_step = 0
+        self.train_x0 = self.train_y0 = 0
+        self.train_fired = self.train_rolled = self.train_morphed = self.train_special = 0
+        self.train_killed = 0
+        self.train_dummy_gone = False
+        self.train_respawn = 0
         self.gen_floor()
 
     # ---- floor generation
@@ -5213,6 +5244,8 @@ class Game:
         return base
 
     def save_game(self, auto=False, quiet=False):
+        if self.training:
+            return False
         try:
             data = self.snapshot()
             tmp = SAVE_FILE + ".tmp"
@@ -5333,6 +5366,95 @@ class Game:
             self.add_player(nm, pid)
         self.state = "play"
 
+    def start_training(self):
+        self.mode = "solo"
+        self.coop = False
+        self.host = None
+        self.client = None
+        self.reset()
+        self.training = True
+        self.train_step = 0
+        self.train_fired = self.train_rolled = self.train_morphed = self.train_special = 0
+        self.train_killed = 0
+        self.train_dummy_gone = False
+        self.train_respawn = 0
+        self._make_training_floor()
+        self.state = "play"
+        self.help = False
+        p = self.player
+        self.train_x0, self.train_y0 = p.x, p.y
+        self.show_banner("TRAINING - " + TRAIN_STEPS[0][1])
+
+    def _make_training_floor(self):
+        self.floor = 1
+        self.theme = THEMES[13]
+        r = Room(0, 0, "combat", 424242, [])
+        r.decorate(1)
+        r.visited = True
+        r.state = "done"
+        r.wave = 0
+        r.waves_total = 0
+        self.rooms = {(0, 0): r}
+        self.room = r
+        self.ambient = []
+        self.enter_room(None, first=True)
+        r.enemies = []
+        r.state = "done"
+        self._spawn_dummy()
+
+    def _spawn_dummy(self):
+        e = Enemy("dummy", int(CX * T + 70), int(CY * T - 6), 1)
+        e.hp = e.max_hp = 90
+        e.spawn_t = 0
+        e.is_dummy = True
+        self.room.enemies.append(e)
+        self.burst(e.x, e.y, (150, 230, 255), 10, 1.4, 20, 2, 0.02)
+
+    def _train_tick(self):
+        p = self.player
+        r = self.room
+        if p.hp < 25:
+            p.hp = 25
+            p.shield = max(p.shield, p.max_shield * 0.4)
+        if p.fire_cd > 0:
+            self.train_fired = 1
+        if p.roll > 0:
+            self.train_rolled = 1
+        if p.form != 0:
+            self.train_morphed = 1
+        if p.sp_cd > 0:
+            self.train_special = 1
+        if any(e.is_dummy for e in r.enemies):
+            self.train_dummy_gone = False
+        else:
+            if not self.train_dummy_gone:
+                self.train_dummy_gone = True
+                self.train_killed = 1
+                self.float_text(p.x, p.y - 20, "TARGET DOWN!", (255, 230, 120))
+            self.train_respawn -= 1
+            if self.train_respawn <= 0:
+                self._spawn_dummy()
+                self.train_respawn = 120
+        sid = TRAIN_STEPS[self.train_step][0]
+        ok = {
+            "MOVE": math.hypot(p.x - self.train_x0, p.y - self.train_y0) > 26,
+            "FIRE": self.train_fired,
+            "ROLL": self.train_rolled,
+            "MORPH": self.train_morphed,
+            "SPECIAL": self.train_special,
+            "KILL": self.train_killed,
+        }.get(sid, False)
+        if ok and self.train_step < len(TRAIN_STEPS) - 1:
+            self.train_step += 1
+            nxt = TRAIN_STEPS[self.train_step]
+            self.show_banner("TRAINING COMPLETE!" if nxt[0] == "DONE" else ("NOW: " + nxt[1]))
+
+    def _exit_training(self):
+        self.training = False
+        self.help = False
+        self.reset()
+        self.state = "menu"
+
     def key_action(self, p, k, ks):
         if k == pygame.K_x:
             p.special(self)
@@ -5386,9 +5508,9 @@ class Game:
                         self.start_game()
                 elif k == pygame.K_c:
                     if self.mode == "solo":
-                        self.load_game()
+                        self.start_training()
                     else:
-                        self.menu_msg = "NO SOLO SAVE IN CO-OP"
+                        self.menu_msg = "TRAINING IS SOLO ONLY"
                 elif k == pygame.K_h:
                     self.start_host()
                 elif k == pygame.K_j:
@@ -5406,7 +5528,21 @@ class Game:
                         self.leave_client()
                     return
                 p = self.player
-                if k in (pygame.K_ESCAPE, pygame.K_p):
+                if self.training:
+                    if k == pygame.K_ESCAPE:
+                        self._exit_training()
+                    elif k == pygame.K_f:
+                        self.training = False
+                        self.start_game()
+                    elif k == pygame.K_r:
+                        self.start_training()
+                    elif k == pygame.K_p:
+                        self.state = "pause"
+                    elif k == pygame.K_k:
+                        self.help = not self.help
+                    else:
+                        self.key_action(p, k, KState(self.pressed))
+                elif k in (pygame.K_ESCAPE, pygame.K_p):
                     self.state = "pause"
                 elif k == pygame.K_F5:
                     if self.mode == "solo":
@@ -5964,6 +6100,8 @@ class Game:
             if not e.dead:
                 e.update(self)
         r.enemies = [e for e in r.enemies if not e.dead]
+        if self.training:
+            self._train_tick()
         self.update_bullets()
         self.update_gas()
         if self.state != "play":
@@ -6676,8 +6814,24 @@ class Game:
             text(s, d["name"], 30, r_.x + 22, r_.y + 12, (120, 230, 170))
             for k_, ln in enumerate(wrap(d["text"], 62)):
                 text(s, ln, 28, r_.x + 22, r_.y + 44 + k_ * 28, (225, 225, 245))
-        if self.t < 600 and self.state == "play":
+        if self.t < 600 and self.state == "play" and not self.training:
             text(s, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   X special   TAB weapon   F talk   K guide", 24, SW // 2, SH - 22, (200, 200, 230), center=True)
+        if self.training:
+            self._training_panel(s)
+
+    def _training_panel(self, s):
+        n = len(TRAIN_STEPS)
+        cur = TRAIN_STEPS[self.train_step]
+        pw = 820
+        ph = 92
+        bx = SW // 2 - pw // 2
+        by = SH - 118
+        panel = pygame.Rect(bx, by, pw, ph)
+        pygame.draw.rect(s, (12, 11, 26), panel, border_radius=14)
+        pygame.draw.rect(s, (120, 220, 160), panel, 2, border_radius=14)
+        text(s, "TRAINING   -   STEP %d / %d" % (self.train_step + 1, n), 22, panel.x + 20, panel.y + 12, (150, 255, 190))
+        text(s, cur[1], 30, panel.x + 20, panel.y + 42, (255, 255, 255))
+        text(s, "F = start run      R = restart      ESC = menu      P = pause", 18, panel.x + 20, panel.y + 76, (170, 170, 210))
 
     def overlay(self, a):
         o = pygame.Surface((SW, SH))
@@ -6856,9 +7010,8 @@ class Game:
         text(screen, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   X special   TAB weapon   F talk   K guide", 20, SW // 2, 648, (190, 190, 230), center=True)
         text(screen, "Best score: %d" % self.hi, 26, SW - 20, 16, (180, 180, 220), right=True)
         text(screen, "SOUND %d%%   (+ / -)" % int(round(VOL * 100)), 26, 20, 16, (180, 180, 220))
-        if self.save_info:
-            text(screen, "C = CONTINUE   (Floor %d  -  Score %d)" % (self.save_info["floor"], self.save_info["score"]),
-                 26, SW // 2, 680, (150, 255, 180), center=True)
+        cont = "      ENTER = CONTINUE  (Floor %d  -  Score %d)" % (self.save_info["floor"], self.save_info["score"]) if self.save_info else ""
+        text(screen, "C = TRAINING   (learn the controls)" + cont, 24, SW // 2, 680, (150, 255, 180), center=True)
         if self.menu_msg:
             text(screen, self.menu_msg, 22, SW // 2, 712, (255, 140, 120), center=True)
         if self.cont_ask:
