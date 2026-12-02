@@ -6272,7 +6272,7 @@ class Game:
             mnx, mxx, mny, mxy = min(gxs), max(gxs), min(gys), max(gys)
             pw = max((mxx - mnx + 1) * 30 + 24, 170)
             ph = (mxy - mny + 1) * 20 + 52
-            pxx, pty = SW - 14 - pw, 150
+            pxx, pty = SW - 14 - pw, 120
             pygame.draw.rect(s, (18, 16, 34), (pxx, pty, pw, ph), border_radius=10)
             pygame.draw.rect(s, (90, 86, 130), (pxx, pty, pw, ph), 1, border_radius=10)
             text(s, "MAP - FLOOR %d" % self.floor, 14, pxx + 10, pty + 8, (190, 190, 230))
@@ -6391,14 +6391,7 @@ class Game:
             screen.blit(self.fade_surf, (0, 0))
         self.draw_ui(screen)
         if self.state == "pause":
-            self.overlay(150)
-            text(screen, "PAUSED", 100, SW // 2, 250, center=True)
-            text(screen, "Press P or Esc to continue", 34, SW // 2, 330, (200, 200, 230), center=True)
-            text(screen, "WASD move   Arrows aim + J attack   K special   SHIFT roll", 26, SW // 2, 420, (190, 190, 230), center=True)
-            text(screen, "1 EMBER  2 BASALT  3 ZEPHYR  4 VOLT  5 GLACIA   Q Shayan   E quit", 26, SW // 2, 456, (190, 190, 230), center=True)
-            text(screen, "TAB weapon   F talk / shop", 26, SW // 2, 492, (190, 190, 230), center=True)
-            text(screen, "S or F5 = SAVE GAME     M = save and go to menu", 30, SW // 2, 540, (150, 255, 180), center=True)
-            text(screen, "SOUND %d%%     + / - = adjust volume" % int(round(VOL * 100)), 30, SW // 2, 580, (190, 190, 230), center=True)
+            self._pause_panel()
         elif self.state == "shop":
             self.draw_shop(screen)
         elif self.state == "choose":
@@ -6555,6 +6548,27 @@ class Game:
              panel.top + 110, (220, 220, 245), center=True)
         text(screen, "ENTER = CONTINUE      N = NEW GAME      BACKSPACE = CANCEL", 22, panel.centerx,
              panel.top + 168, (255, 240, 130), center=True)
+
+    def _pause_panel(self):
+        bd = pygame.Surface((SW, SH))
+        bd.fill((12, 14, 34))
+        bd.set_alpha(205)
+        screen.blit(bd, (0, 0))
+        pw, ph = 640, 384
+        panel = pygame.Rect(SW // 2 - pw // 2, 360 - ph // 2, pw, ph)
+        glow(screen, panel.centerx, panel.centery, 260, (120, 180, 235), 55)
+        pygame.draw.rect(screen, (22, 22, 44), panel, border_radius=18)
+        pygame.draw.rect(screen, (120, 170, 230), panel, 3, border_radius=18)
+        c = panel.centerx
+        pygame.draw.line(screen, (58, 58, 96), (panel.x + 44, panel.top + 138), (panel.right - 44, panel.top + 138), 1)
+        pygame.draw.line(screen, (58, 58, 96), (panel.x + 44, panel.top + 264), (panel.right - 44, panel.top + 264), 1)
+        text(screen, "PAUSED", 58, c, panel.top + 70, (150, 210, 255), center=True)
+        text(screen, "Press P or Esc to resume", 22, c, panel.top + 112, (190, 190, 225), center=True)
+        text(screen, "WASD move     Arrows aim + J fire     SHIFT roll", 22, c, panel.top + 170, (205, 205, 235), center=True)
+        text(screen, "K special     TAB weapon     F talk / shop", 22, c, panel.top + 204, (205, 205, 235), center=True)
+        text(screen, "1-5 morph forms     Q = Shayan", 22, c, panel.top + 238, (205, 205, 235), center=True)
+        text(screen, "S / F5 save     M save + menu", 24, c, panel.top + 300, (150, 255, 185), center=True)
+        text(screen, "SOUND %d%%     + / - volume" % int(round(VOL * 100)), 24, c, panel.top + 340, (150, 255, 185), center=True)
 
 
 # ------------------------------------------------------------------ online relay
