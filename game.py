@@ -168,7 +168,7 @@ def _pix(sz):
     if os.path.isfile(_PIX_FONT_PATH):
         try:
             f = pygame.font.Font(_PIX_FONT_PATH, max(6, int(round(sz * 0.8))))
-            f.set_anti_alias(False)
+            f.set_anti_alias(True)
             return f
         except Exception:
             pass
@@ -197,8 +197,15 @@ def text(surf, s, sz, x, y, col=WHITE, center=False, right=False, shadow=True):
     key = (s, sz, col, shadow)
     ent = _text_cache.get(key)
     if ent is None:
-        img = font(sz).render(s, True, col)
-        sh = font(sz).render(s, True, (0, 0, 0)) if shadow else None
+        SS = 3
+        f = font(sz * SS)
+        img = f.render(s, True, col)
+        img = pygame.transform.smoothscale(img, (max(1, img.get_width() // SS), max(1, img.get_height() // SS)))
+        sh = None
+        if shadow:
+            shm = f.render(s, True, (0, 0, 0))
+            shm = pygame.transform.smoothscale(shm, (max(1, shm.get_width() // SS), max(1, shm.get_height() // SS)))
+            sh = shm
         ent = (img, sh)
         _text_cache[key] = ent
         if len(_text_cache) > 1200:
@@ -2321,6 +2328,7 @@ def biome_of(f):
 BOSS_BIOME = {"desert": 7, "celestial": 8, "inferno": 9}
 THEME_BOSS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 0, 1, 2, 3]
 CYCLE_THEMES = [6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 16]
+WIN_FLOOR = 50
 
 def cycle_theme(f):
     return CYCLE_THEMES[((f - 7) // 2) % len(CYCLE_THEMES)]
@@ -5038,16 +5046,23 @@ class Game:
         self.float_text(p.x, p.y - 22, name + "!", self.upgrades[i][2])
         self.state = "play"
         if self.after_choose == "next":
-            self.floor += 1
-            for q in self.players:
-                if q is not None:
-                    q.hp = min(q.max_hp, q.hp + q.max_hp * 0.3)
-                    q.shield = q.max_shield
-            self.floor_seed = random.randrange(1 << 30)
-            self.gen_floor()
-            if self.mode == "solo":
-                self.save_game(auto=True)
+            if self.floor >= WIN_FLOOR:
+                self.state = "victory"
+            else:
+                self._advance_next_floor()
         self.after_choose = "none"
+
+    def _advance_next_floor(self):
+        self.floor += 1
+        for q in self.players:
+            if q is not None:
+                q.hp = min(q.max_hp, q.hp + q.max_hp * 0.3)
+                q.shield = q.max_shield
+        self.floor_seed = random.randrange(1 << 30)
+        self.gen_floor()
+        if self.mode == "solo":
+            self.save_game(auto=True)
+        self.state = "play"
 
     def on_player_death(self, p):
         if len(self.alive_players()):
@@ -5443,6 +5458,19 @@ class Game:
                     if self.mode == "solo":
                         self.load_game()
                 elif k == pygame.K_ESCAPE:
+                    self.state = "menu"
+            elif self.state == "victory":
+                if self.mode == "client":
+                    if k == pygame.K_ESCAPE:
+                        self.leave_client()
+                    return
+                if k in (pygame.K_RETURN, pygame.K_SPACE):
+                    self.start_game()
+                elif k == pygame.K_c:
+                    self._advance_next_floor()
+                elif k in (pygame.K_m, pygame.K_ESCAPE):
+                    if self.mode == "solo":
+                        self.save_game()
                     self.state = "menu"
             elif self.state == "join":
                 if k == pygame.K_ESCAPE:
@@ -6503,7 +6531,7 @@ class Game:
         text(s, f["desc"], 20, 16, 168, (205, 205, 230))
         ready = p.sp_cd == 0 and p.energy >= f["sp_cost"]
         self.bar(s, 16, 192, 160, 12, 1 - p.sp_cd / f["sp_cd"], (120, 255, 140) if ready else (130, 130, 160))
-        text(s, "SPECIAL  K / R-CLICK   cost %d" % f["sp_cost"], 16, 184, 190)
+        text(s, "SPECIAL  X   cost %d" % f["sp_cost"], 16, 184, 190)
         self.bar(s, 16, 210, 160, 10, 1 - p.roll_cd / max(1, p.roll_cd_max), (255, 255, 255) if p.roll_cd == 0 else (110, 110, 140))
         text(s, "ROLL  SHIFT", 16, 184, 208)
         if p.buff_t > 0 and p.buff in BUFFS:
@@ -6649,7 +6677,7 @@ class Game:
             for k_, ln in enumerate(wrap(d["text"], 62)):
                 text(s, ln, 28, r_.x + 22, r_.y + 44 + k_ * 28, (225, 225, 245))
         if self.t < 600 and self.state == "play":
-            text(s, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   K special   TAB weapon   F talk", 24, SW // 2, SH - 22, (200, 200, 230), center=True)
+            text(s, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   X special   TAB weapon   F talk   K guide", 24, SW // 2, SH - 22, (200, 200, 230), center=True)
 
     def overlay(self, a):
         o = pygame.Surface((SW, SH))
@@ -6728,6 +6756,8 @@ class Game:
                 if self.save_info and self.mode == "solo":
                     text(screen, "C = continue from your last save  (Floor %d)" % self.save_info["floor"], 30, SW // 2, 540,
                          (150, 255, 180), center=True)
+        elif self.state == "victory":
+            self._victory_panel()
         if self.help:
             self._help_panel()
 
@@ -6823,7 +6853,7 @@ class Game:
         text(screen, "7 OVERLORDS AWAIT", 20, SW // 2, 210, (200, 150, 190), center=True)
         if (t // 30) % 2 == 0:
             text(screen, "ENTER = SOLO      H = CREATE ONLINE ROOM      J = JOIN WITH ROOM CODE", 34, SW // 2, 568, (255, 240, 120), center=True)
-        text(screen, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   K special   TAB weapon   F talk", 20, SW // 2, 648, (190, 190, 230), center=True)
+        text(screen, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   X special   TAB weapon   F talk   K guide", 20, SW // 2, 648, (190, 190, 230), center=True)
         text(screen, "Best score: %d" % self.hi, 26, SW - 20, 16, (180, 180, 220), right=True)
         text(screen, "SOUND %d%%   (+ / -)" % int(round(VOL * 100)), 26, 20, 16, (180, 180, 220))
         if self.save_info:
@@ -6915,6 +6945,20 @@ class Game:
         for key, label in right:
             row(1, key, label, cx2, y)
             y += 44
+
+    def _victory_panel(self):
+        self.overlay(200)
+        c = SW // 2
+        text(screen, "VICTORY", 104, c, 190, (130, 255, 170), center=True)
+        text(screen, "CONGRATULATIONS!", 56, c, 272, (255, 240, 150), center=True)
+        text(screen, "You cleared all %d floors, Shayan." % WIN_FLOOR, 34, c, 345, (210, 210, 240), center=True)
+        text(screen, "Score  %d" % self.score, 48, c, 430, (255, 240, 150), center=True)
+        text(screen, "Floor %d    Kills %d    Bosses %d" % (self.floor, self.kills, self.boss_kills), 30, c, 482,
+             (210, 210, 240), center=True)
+        if self.score >= self.hi and self.score > 0:
+            text(screen, "NEW HIGH SCORE!", 40, c, 524, (120, 255, 150), center=True)
+        if self.mode != "client":
+            text(screen, "ENTER = new run      C = keep going (endless)      M = menu", 26, c, 578, (150, 255, 185), center=True)
 
 
 
