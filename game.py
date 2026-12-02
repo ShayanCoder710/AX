@@ -483,36 +483,86 @@ WEAPONS = [
 
 def _weapon_slots(p):
     n = len(p.weapons)
-    slot_w, slot_h, gap = 76, 58, 12
+    slot_w, slot_h, gap = 84, 60, 14
     total = n * slot_w + max(0, n - 1) * gap
     x0 = (SW - total) // 2
-    yb = SH - 116
+    yb = SH - 120
     return [(idx, pygame.Rect(x0 + j * (slot_w + gap), yb, slot_w, slot_h))
             for j, idx in enumerate(p.weapons)]
 
 
+def _sc(rgb, k):
+    return tuple(max(0, min(255, int(v * k))) for v in rgb[:3])
+
+
 def _draw_weg_icon(s, widx, cx, cy):
     w = WEAPONS[widx]
-    co, gl = tuple(w["col"]), tuple(w["glow"])
-    x0, x1 = cx - 20, cx + 16
-    pygame.draw.rect(s, co, (x0, cy - 4, x1 - x0 - 4, 8), border_radius=3)
-    if widx == 1:
-        for dy in (-7, 0, 7):
-            pygame.draw.line(s, gl, (x1 - 4, cy), (x1 + 8, cy + dy), 2)
-        pygame.draw.rect(s, gl, (x1 - 6, cy - 4, 6, 8), border_radius=2)
-    elif widx == 2:
-        for i in range(3):
-            pygame.draw.rect(s, gl, (x0 + 6 + i * 9, cy - 7, 3, 14), border_radius=1)
-        pygame.draw.rect(s, gl, (x1 - 4, cy - 3, 4, 6), border_radius=1)
-    elif widx == 3:
-        pygame.draw.line(s, gl, (x0 + 2, cy), (x1 + 6, cy), 3)
-        pygame.draw.circle(s, (255, 255, 255), (x1 + 6, cy), 2)
-        pygame.draw.rect(s, co, (x0, cy + 5, x1 - x0, 3), border_radius=1)
-    elif widx == 4:
-        pygame.draw.ellipse(s, co, (x1 - 8, cy - 7, 14, 14))
-        pygame.draw.circle(s, gl, (x1 + 8, cy), 3)
-    else:
-        pygame.draw.circle(s, gl, (x1, cy), 3)
+    co = tuple(w["col"]); gl = tuple(w["glow"])
+    dk = _sc(co, 0.45); lt = _sc(co, 1.75)
+    if widx == 0:      # BLASTER - energy pistol/rifle: thick body, thin barrel, grip + trigger
+        pygame.draw.rect(s, dk, (cx - 18, cy - 8, 20, 17), border_radius=4)
+        pygame.draw.rect(s, co, (cx - 18, cy - 8, 20, 13), border_radius=4)
+        pygame.draw.rect(s, lt, (cx - 16, cy - 8, 16, 3), border_radius=1)
+        pygame.draw.rect(s, gl, (cx - 6, cy - 12, 5, 4), border_radius=1)
+        pygame.draw.rect(s, co, (cx + 2, cy - 3, 24, 6), border_radius=2)
+        pygame.draw.rect(s, gl, (cx + 24, cy - 4, 4, 9), border_radius=1)
+        glow(s, cx + 27, cy, 7, gl, 170)
+        pygame.draw.polygon(s, dk, [(cx - 11, cy + 8), (cx - 3, cy + 8), (cx - 5, cy + 20), (cx - 13, cy + 20)])
+        pygame.draw.rect(s, (10, 10, 18), (cx - 2, cy + 7, 4, 4))
+    elif widx == 1:    # SCATTER - pump shotgun: stock + receiver + fat barrel + choke
+        pygame.draw.rect(s, dk, (cx - 26, cy - 5, 10, 12), border_radius=2)
+        pygame.draw.rect(s, _sc(co, 0.7), (cx - 16, cy - 8, 18, 15), border_radius=4)
+        pygame.draw.rect(s, _sc(co, 1.15), (cx - 16, cy - 8, 18, 8), border_radius=4)
+        pygame.draw.rect(s, co, (cx + 2, cy - 4, 24, 8), border_radius=2)
+        pygame.draw.rect(s, _sc(co, 1.3), (cx + 2, cy - 4, 24, 3), border_radius=1)
+        pygame.draw.rect(s, _sc(co, 0.5), (cx + 2, cy + 4, 14, 5), border_radius=2)
+        pygame.draw.polygon(s, dk, [(cx - 13, cy + 7), (cx - 5, cy + 7), (cx - 8, cy + 18), (cx - 15, cy + 18)])
+        for pxx in (-7, 0, 7):
+            pygame.draw.line(s, gl, (cx + 26, cy), (cx + 35, cy + pxx * 0.6), 2)
+    elif widx == 2:    # PULSE SMG - compact body + top rail + magazine
+        pygame.draw.rect(s, dk, (cx - 16, cy - 9, 18, 17), border_radius=4)
+        pygame.draw.rect(s, co, (cx + 2, cy - 4, 20, 8), border_radius=3)
+        pygame.draw.rect(s, lt, (cx - 14, cy - 9, 14, 4), border_radius=1)
+        pygame.draw.rect(s, gl, (cx - 10, cy + 8, 5, 10), border_radius=2)
+        pygame.draw.rect(s, _sc(co, 0.6), (cx - 2, cy + 6, 8, 8), border_radius=2)
+        pygame.draw.rect(s, dk, (cx - 25, cy - 3, 9, 7), border_radius=2)
+        glow(s, cx + 22, cy, 5, gl, 130)
+        pygame.draw.circle(s, gl, (cx + 22, cy), 2)
+    elif widx == 3:    # RAILGUN - handheld cannon: stock + grip + twin rails + core
+        pygame.draw.rect(s, dk, (cx - 28, cy - 6, 10, 15), border_radius=2)
+        pygame.draw.polygon(s, dk, [(cx - 22, cy + 8), (cx - 13, cy + 8), (cx - 16, cy + 20), (cx - 25, cy + 20)])
+        pygame.draw.rect(s, (10, 10, 18), (cx - 19, cy + 7, 3, 4))
+        for off in (-5, 5):
+            pygame.draw.rect(s, co, (cx - 12, cy + off - 2, 34, 5), border_radius=1)
+            pygame.draw.rect(s, lt, (cx - 12, cy + off - 2, 34, 2), border_radius=1)
+        pygame.draw.line(s, gl, (cx - 12, cy), (cx + 24, cy), 3)
+        for fxx in (-6, 0, 6):
+            pygame.draw.line(s, gl, (cx - 18, cy + fxx), (cx - 10, cy + fxx), 2)
+        glow(s, cx + 26, cy, 10, gl, 200)
+        pygame.draw.circle(s, (255, 255, 255), (cx + 26, cy), 2)
+    else:              # ROCKET - held launcher: fat tube + grip + warhead + muzzle
+        pygame.draw.rect(s, dk, (cx - 20, cy - 7, 42, 15), border_radius=7)
+        pygame.draw.rect(s, co, (cx - 20, cy - 7, 42, 10), border_radius=7)
+        pygame.draw.rect(s, lt, (cx - 18, cy - 5, 38, 3), border_radius=1)
+        pygame.draw.polygon(s, dk, [(cx - 10, cy + 7), (cx + 2, cy + 7), (cx + 0, cy + 19), (cx - 12, cy + 19)])
+        pygame.draw.rect(s, (10, 10, 18), (cx - 6, cy + 6, 4, 4))
+        pygame.draw.circle(s, gl, (cx + 14, cy), 7)
+        pygame.draw.circle(s, _sc(co, 0.6), (cx + 14, cy), 4)
+        pygame.draw.rect(s, dk, (cx + 20, cy - 6, 4, 12), border_radius=2)
+
+
+_ICON = {}
+
+
+def _weapon_icon(widx):
+    img = _ICON.get(widx)
+    if img is None:
+        ic = pygame.Surface((56, 40), pygame.SRCALPHA)
+        ic.fill((0, 0, 0, 0))
+        _draw_weg_icon(ic, widx, 28, 20)
+        img = pygame.transform.scale(ic, (38, 27))
+        _ICON[widx] = img
+    return img
 
 
 THEMES = [
@@ -6176,7 +6226,7 @@ class Game:
                     glow(s, rr.centerx, rr.centery, 34, gl, 80)
                 pygame.draw.rect(s, (38, 36, 58) if sel else (22, 20, 38), rr, border_radius=10)
                 pygame.draw.rect(s, gl if sel else (78, 74, 112), rr, 3 if sel else 1, border_radius=10)
-                _draw_weg_icon(s, idx, rr.centerx, rr.centery - 2)
+                s.blit(_weapon_icon(idx), (rr.centerx - 19, rr.centery - 14))
                 text(s, WEAPONS[idx]["name"], 15, rr.centerx, rr.y + rr.h + 3, gl if sel else (175, 175, 205), center=True)
         if p.morph_cd > 60:
             text(s, "DEVICE COOLING %.1fs" % (p.morph_cd / 60), 20, 16, 256, (255, 150, 90))
