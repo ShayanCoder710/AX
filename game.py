@@ -2337,6 +2337,11 @@ TRAIN_STEPS = [
     ("MORPH", "TAKE AN ALIEN FORM WITH 1 2 3 4 5"),
     ("SPECIAL", "USE YOUR SPECIAL WITH X"),
     ("KILL", "SHOOT DOWN THE TRAINING DUMMY"),
+    ("SHOP", "TALK TO MERCHANT ROSTAM - PRESS F WHEN NEAR"),
+    ("UPGRADE", "OPEN THE CHEST - PICK 1 OF 3 UPGRADES"),
+    ("CHEATSHEET", "STUDY THE FORM & WEAPON REFERENCE (ENTER to continue)"),
+    ("GUIDE", "PRESS K FOR THE FULL KEY GUIDE"),
+    ("PAUSE", "PRESS P TO PAUSE, P AGAIN TO RESUME"),
     ("DONE", "ALL OBJECTIVES COMPLETE"),
 ]
 
@@ -4480,6 +4485,7 @@ class Game:
         self.train_killed = 0
         self.train_dummy_gone = False
         self.train_respawn = 0
+        self.train_shop = self.train_upgrade = self.train_pause = self.train_help = 0
         self.gen_floor()
 
     # ---- floor generation
@@ -5076,6 +5082,10 @@ class Game:
         p = self.local_player()
         self.float_text(p.x, p.y - 22, name + "!", self.upgrades[i][2])
         self.state = "play"
+        if self.training:
+            self.train_upgrade = 1
+            self.after_choose = "none"
+            return
         if self.after_choose == "next":
             if self.floor >= WIN_FLOOR:
                 self.state = "victory"
@@ -5378,6 +5388,7 @@ class Game:
         self.train_killed = 0
         self.train_dummy_gone = False
         self.train_respawn = 0
+        self.train_shop = self.train_upgrade = self.train_pause = self.train_help = 0
         self._make_training_floor()
         self.state = "play"
         self.help = False
@@ -5400,6 +5411,8 @@ class Game:
         self.enter_room(None, first=True)
         r.enemies = []
         r.state = "done"
+        r.npc = dict(kind="merchant", name="Rostam", x=28 * T + 8, y=18 * T + 8)
+        r.chest = [6 * T + 8, 7 * T + 8, False]
         self._spawn_dummy()
 
     def _spawn_dummy(self):
@@ -5424,6 +5437,12 @@ class Game:
             self.train_morphed = 1
         if p.sp_cd > 0:
             self.train_special = 1
+        if self.state == "shop":
+            self.train_shop = 1
+        if self.state == "pause":
+            self.train_pause = 1
+        if self.help:
+            self.train_help = 1
         if any(e.is_dummy for e in r.enemies):
             self.train_dummy_gone = False
         else:
@@ -5443,11 +5462,22 @@ class Game:
             "MORPH": self.train_morphed,
             "SPECIAL": self.train_special,
             "KILL": self.train_killed,
+            "SHOP": self.train_shop,
+            "UPGRADE": self.train_upgrade,
+            "GUIDE": self.train_help,
+            "PAUSE": self.train_pause,
         }.get(sid, False)
         if ok and self.train_step < len(TRAIN_STEPS) - 1:
             self.train_step += 1
             nxt = TRAIN_STEPS[self.train_step]
             self.show_banner("TRAINING COMPLETE!" if nxt[0] == "DONE" else ("NOW: " + nxt[1]))
+
+    def _train_ack(self):
+        sid = TRAIN_STEPS[self.train_step][0]
+        if sid == "CHEATSHEET" and self.train_step < len(TRAIN_STEPS) - 1:
+            self.train_step += 1
+            self.show_banner("TRAINING COMPLETE!" if TRAIN_STEPS[self.train_step][0] == "DONE"
+                             else ("NOW: " + TRAIN_STEPS[self.train_step][1]))
 
     def _exit_training(self):
         self.training = False
@@ -5531,7 +5561,7 @@ class Game:
                 if self.training:
                     if k == pygame.K_ESCAPE:
                         self._exit_training()
-                    elif k == pygame.K_f:
+                    elif k == pygame.K_t:
                         self.training = False
                         self.start_game()
                     elif k == pygame.K_r:
@@ -5540,6 +5570,8 @@ class Game:
                         self.state = "pause"
                     elif k == pygame.K_k:
                         self.help = not self.help
+                    elif k == pygame.K_RETURN:
+                        self._train_ack()
                     else:
                         self.key_action(p, k, KState(self.pressed))
                 elif k in (pygame.K_ESCAPE, pygame.K_p):
@@ -6061,6 +6093,8 @@ class Game:
                 self.combo = 0
         if self.mode == "client":
             return
+        if self.training:
+            self._train_tick()
         if self.state != "play":
             return
         if self.help:
@@ -6100,8 +6134,6 @@ class Game:
             if not e.dead:
                 e.update(self)
         r.enemies = [e for e in r.enemies if not e.dead]
-        if self.training:
-            self._train_tick()
         self.update_bullets()
         self.update_gas()
         if self.state != "play":
@@ -6822,6 +6854,9 @@ class Game:
     def _training_panel(self, s):
         n = len(TRAIN_STEPS)
         cur = TRAIN_STEPS[self.train_step]
+        if cur[0] == "CHEATSHEET":
+            self._cheat_sheet(s)
+            return
         pw = 820
         ph = 92
         bx = SW // 2 - pw // 2
@@ -6831,7 +6866,32 @@ class Game:
         pygame.draw.rect(s, (120, 220, 160), panel, 2, border_radius=14)
         text(s, "TRAINING   -   STEP %d / %d" % (self.train_step + 1, n), 22, panel.x + 20, panel.y + 12, (150, 255, 190))
         text(s, cur[1], 30, panel.x + 20, panel.y + 42, (255, 255, 255))
-        text(s, "F = start run      R = restart      ESC = menu      P = pause", 18, panel.x + 20, panel.y + 76, (170, 170, 210))
+        text(s, "T = start run      R = restart      ESC = menu      P = pause", 18, panel.x + 20, panel.y + 76, (170, 170, 210))
+
+    def _cheat_sheet(self, s):
+        pw, ph = 1000, 430
+        x = SW // 2 - pw // 2
+        y = SH // 2 - ph // 2 - 10
+        r = pygame.Rect(x, y, pw, ph)
+        pygame.draw.rect(s, (12, 12, 28), r, border_radius=16)
+        pygame.draw.rect(s, (140, 210, 255), r, 3, border_radius=16)
+        text(s, "FORMS & WEAPONS REFERENCE", 30, SW // 2, y + 14, (150, 230, 255), center=True)
+        fx = x + 26
+        text(s, "MORPH FORMS   (1-5)", 22, fx, y + 64, (255, 240, 150))
+        yy = y + 100
+        for fm in FORMS[1:]:
+            text(s, "%s [%s]" % (fm["name"], fm["key"]), 20, fx, yy, fm["accent"])
+            text(s, fm["desc"], 17, fx + 140, yy + 2, (215, 215, 235))
+            text(s, fm["passive"], 15, fx + 140, yy + 20, (150, 210, 165))
+            yy += 46
+        wx = x + pw // 2 + 6
+        text(s, "WEAPONS   (TAB / CLICK)", 22, wx, y + 64, (255, 240, 150))
+        yy = y + 100
+        for w in WEAPONS:
+            text(s, w["name"], 19, wx, yy, w["glow"])
+            text(s, w["desc"], 16, wx + 150, yy + 2, (200, 200, 225))
+            yy += 31
+        text(s, "PRESS ENTER TO CONTINUE", 20, SW // 2, y + ph - 26, (150, 255, 190), center=True)
 
     def overlay(self, a):
         o = pygame.Surface((SW, SH))
