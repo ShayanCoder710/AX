@@ -350,6 +350,7 @@ def init_sounds():
     SND["rocket"] = make_sound(120, 0.22, 0.3, "saw", -60)
     SND["buy"] = make_sound(500, 0.16, 0.2, "sine", 450)
     SND["talk"] = make_sound(330, 0.05, 0.14, "square", 60)
+    SND["switch"] = make_sound(480, 0.14, 0.22, "sine", 720)
 
 
 def sfx(name):
@@ -478,6 +479,41 @@ WEAPONS = [
     dict(name="RAILGUN", desc="Slow, pierces every enemy in line", cd=46, col=(120, 120, 200), glow=(190, 150, 255), len=12),
     dict(name="ROCKET", desc="Explosive rockets, area damage", cd=40, col=(170, 90, 80), glow=(255, 120, 70), len=11),
 ]
+
+
+def _weapon_slots(p):
+    n = len(p.weapons)
+    slot_w, slot_h, gap = 76, 58, 12
+    total = n * slot_w + max(0, n - 1) * gap
+    x0 = (SW - total) // 2
+    yb = SH - 116
+    return [(idx, pygame.Rect(x0 + j * (slot_w + gap), yb, slot_w, slot_h))
+            for j, idx in enumerate(p.weapons)]
+
+
+def _draw_weg_icon(s, widx, cx, cy):
+    w = WEAPONS[widx]
+    co, gl = tuple(w["col"]), tuple(w["glow"])
+    x0, x1 = cx - 20, cx + 16
+    pygame.draw.rect(s, co, (x0, cy - 4, x1 - x0 - 4, 8), border_radius=3)
+    if widx == 1:
+        for dy in (-7, 0, 7):
+            pygame.draw.line(s, gl, (x1 - 4, cy), (x1 + 8, cy + dy), 2)
+        pygame.draw.rect(s, gl, (x1 - 6, cy - 4, 6, 8), border_radius=2)
+    elif widx == 2:
+        for i in range(3):
+            pygame.draw.rect(s, gl, (x0 + 6 + i * 9, cy - 7, 3, 14), border_radius=1)
+        pygame.draw.rect(s, gl, (x1 - 4, cy - 3, 4, 6), border_radius=1)
+    elif widx == 3:
+        pygame.draw.line(s, gl, (x0 + 2, cy), (x1 + 6, cy), 3)
+        pygame.draw.circle(s, (255, 255, 255), (x1 + 6, cy), 2)
+        pygame.draw.rect(s, co, (x0, cy + 5, x1 - x0, 3), border_radius=1)
+    elif widx == 4:
+        pygame.draw.ellipse(s, co, (x1 - 8, cy - 7, 14, 14))
+        pygame.draw.circle(s, gl, (x1 + 8, cy), 3)
+    else:
+        pygame.draw.circle(s, gl, (x1, cy), 3)
+
 
 THEMES = [
     dict(f1=(46, 42, 68), f2=(52, 48, 76), grid=(38, 34, 58), cap=(28, 24, 46), face=(76, 66, 112),
@@ -1762,6 +1798,7 @@ class Player:
         self.dash_hit = set()
         self.weapons = [0]
         self.weapon = 0
+        self.wswitch = 0
         self.roll_cd_max = 52
         self.anim = 0
         self.moving = False
@@ -1774,7 +1811,7 @@ class Player:
     def update(self, g, keys):
         f = FORMS[self.form]
         self.anim += 1
-        for a in ("inv", "fire_cd", "sp_cd", "roll", "roll_cd", "morph_cd", "flash"):
+        for a in ("inv", "fire_cd", "sp_cd", "roll", "roll_cd", "morph_cd", "flash", "wswitch"):
             v = getattr(self, a)
             if v > 0:
                 setattr(self, a, v - 1)
@@ -2086,6 +2123,17 @@ class Player:
         w = WEAPONS[self.weapon]
         g.float_text(self.x, self.y - 18, w["name"], w["glow"])
         sfx("block")
+
+    def select_weapon(self, g, idx):
+        if idx not in self.weapons or idx == self.weapon:
+            return
+        self.weapon = idx
+        self.fire_cd = max(self.fire_cd, 8)
+        self.wswitch = 14
+        w = WEAPONS[idx]
+        g.float_text(self.x, self.y - 18, w["name"], w["glow"])
+        g.burst(self.x, self.y, w["glow"], 14, 1.8, 28, 2, 0.01)
+        sfx("switch")
 
     aim_lock = 0.0
 
@@ -5069,6 +5117,22 @@ class Game:
                 self.pressed = set(k for k in NET_KEYS if kp[k])
             else:
                 self.pressed.clear()
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            if self.state == "play":
+                p = self.local_player()
+                if p is not None and p.form == 0:
+                    dw, dh = window.get_size()
+                    mx = ev.pos[0] * SW // max(1, dw)
+                    my = ev.pos[1] * SH // max(1, dh)
+                    for idx, r in _weapon_slots(p):
+                        if r.collidepoint(mx, my):
+                            if self.mode == "client":
+                                p.weapon = idx
+                                p.wswitch = 14
+                                self.client.send({"t": "swep", "i": idx})
+                            else:
+                                p.select_weapon(self, idx)
+                            break
         elif ev.type == pygame.USEREVENT + 7:
             j = getattr(ev, "j", None)
             if j == "ok":
@@ -5209,6 +5273,9 @@ class Game:
         elif t == "toast":
             self.toast_txt = msg.get("txt", "")
             self.toast_t = msg.get("dur", 120)
+        elif t == "swep":
+            if pid < len(self.players) and self.players[pid] is not None:
+                self.players[pid].select_weapon(self, int(msg.get("i", 0)))
 
     def net_tick(self, keys):
         if self.mode == "host" and self.host:
@@ -6095,9 +6162,22 @@ class Game:
             text(s, p.buff + "  %ds" % int(p.buff_t // 60), 16, 184, 244, bc)
         if p.form == 0:
             wp = WEAPONS[p.weapon]
-            text(s, "WEAPON  %s   [TAB]" % wp["name"], 20, 16, 232, wp["glow"])
+            text(s, "WEAPON  %s   [TAB / CLICK]" % wp["name"], 20, 16, 232, wp["glow"])
         else:
             text(s, f["passive"], 20, 16, 232, f["accent"])
+        if p.form == 0:
+            for idx, r in _weapon_slots(p):
+                sel = p.weapon == idx
+                gl = tuple(WEAPONS[idx]["glow"])
+                rr = r
+                if sel and p.wswitch > 0:
+                    m = int((p.wswitch / 14.0) * 6)
+                    rr = pygame.Rect(r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m)
+                    glow(s, rr.centerx, rr.centery, 34, gl, 80)
+                pygame.draw.rect(s, (38, 36, 58) if sel else (22, 20, 38), rr, border_radius=10)
+                pygame.draw.rect(s, gl if sel else (78, 74, 112), rr, 3 if sel else 1, border_radius=10)
+                _draw_weg_icon(s, idx, rr.centerx, rr.centery - 2)
+                text(s, WEAPONS[idx]["name"], 15, rr.centerx, rr.y + rr.h + 3, gl if sel else (175, 175, 205), center=True)
         if p.morph_cd > 60:
             text(s, "DEVICE COOLING %.1fs" % (p.morph_cd / 60), 20, 16, 256, (255, 150, 90))
         text(s, "SCORE %d" % self.score, 40, SW - 18, 14, (255, 240, 150), right=True)
