@@ -2284,9 +2284,9 @@ ETYPES = {
     "brute":   dict(hp=120, spd=0.42, hw=7, rad=10, val=320, touch=13, cost=4.5),
     "wraith":  dict(hp=64, spd=0.55, hw=4, rad=9, val=260, touch=0, cost=3.5),
     "spitter": dict(hp=46, spd=0.5, hw=5, rad=8, val=240, touch=4, cost=2.8),
-    "warden":  dict(hp=96, spd=0.0, hw=7, rad=12, val=340, touch=0, cost=4.0),
-    "hex":     dict(hp=58, spd=0.30, hw=7, rad=12, val=300, touch=6, cost=3.8),
-    "gargoyle": dict(hp=54, spd=2.25, hw=8, rad=11, val=320, touch=13, cost=3.6),
+    "warden":  dict(hp=74, spd=0.0, hw=7, rad=12, val=340, touch=0, cost=4.0),
+    "hex":     dict(hp=46, spd=0.30, hw=7, rad=12, val=300, touch=6, cost=3.8),
+    "gargoyle": dict(hp=44, spd=2.25, hw=8, rad=11, val=320, touch=13, cost=3.6),
     "bomber":  dict(hp=34, spd=1.15, hw=4, rad=6, val=140, touch=16, cost=2.2),
     "shocker": dict(hp=40, spd=0.30, hw=5, rad=8, val=220, touch=6, cost=3.0),
     "stinger": dict(hp=22, spd=1.35, hw=4, rad=6, val=190, touch=5, cost=2.4),
@@ -2931,15 +2931,15 @@ class Enemy:
             if room.box_hits(self.x + vx * 12, self.y + vy * 12, self.hw, self.hh, True) or self.t % 130 == 0:
                 self.strafe *= -1
             self.walk(g, vx * self.speed, vy * self.speed)
-            if self.atk_cd == 0 and dist < 210:
+            if self.atk_cd == 0 and dist < 140:
                 self.state, self.st = "wind", 0
                 sfx("alert")
         elif self.state == "wind":
             self.st += 1
             if self.st >= 34:
                 base = self.predict(p, 1.3)
-                for i in range(5):
-                    g.enemy_shot(self, base + i * math.pi * 2 / 5, 2.1, 7, (140, 225, 255))
+                for i in range(4):
+                    g.enemy_shot(self, base + i * math.pi * 2 / 4, 2.1, 5, (140, 225, 255))
                 g.burst(self.x, self.y, (150, 230, 255), 6, 1.6, 18, 1, 0)
                 sfx("zap")
                 self.state, self.st = "move", 0
@@ -2950,14 +2950,14 @@ class Enemy:
             vx, vy = self.path_vec(g)
             sp = self.speed if dist > 70 else self.speed * 0.65
             self.walk(g, vx * sp, vy * sp)
-            if self.atk_cd == 0 and 80 < dist < 250:
+            if self.atk_cd == 0 and 80 < dist < 165:
                 self.state, self.st = "wind", 0
         elif self.state == "wind":
             self.st += 1
             if self.st < 18:
                 self.lock = self.predict(p, 1.8)
             if self.st >= 26:
-                self.dash_v = (math.cos(self.lock) * 6.8, math.sin(self.lock) * 6.8)
+                self.dash_v = (math.cos(self.lock) * 5.4, math.sin(self.lock) * 5.4)
                 self.state, self.st = "charge", 0
                 sfx("alert")
         elif self.state == "charge":
@@ -3037,21 +3037,21 @@ class Enemy:
                 bx, by = math.cos(self.lock), math.sin(self.lock)
                 for q in g.alive_players():
                     rx, ry = q.x - self.x, q.y - self.y
-                    if 6 < rx * bx + ry * by < 260 and abs(rx * by - ry * bx) < 8:
-                        q.hurt(g, 8 * self.dscale, self.x, self.y)
+                    if 6 < rx * bx + ry * by < 150 and abs(rx * by - ry * bx) < 7:
+                        q.hurt(g, 5 * self.dscale, self.x, self.y)
             if self.st > 66:
                 self.state, self.st = "recover", 0
         elif self.state == "radial":
             self.st += 1
             if self.st == 12:
-                n = 10
+                n = 8
                 for i in range(n):
-                    g.enemy_shot(self, self.pat + i * 2 * math.pi / n, 1.35, 6)
+                    g.enemy_shot(self, self.pat + i * 2 * math.pi / n, 1.35, 5)
                 self.pat += 0.25
                 sfx("zap")
             if self.st % 8 == 4 and self.st < 84:
                 for k_ in (0, math.pi):
-                    g.enemy_shot(self, self.pat + k_, 1.15, 6)
+                    g.enemy_shot(self, self.pat + k_, 1.15, 5)
                 self.pat += 0.5
             if self.st > 90:
                 self.state, self.st = "recover", 0
@@ -3920,7 +3920,7 @@ class Enemy:
                 a_ = ba + s_
                 pygame.draw.circle(c, C(P["acc"] if P else (160, 175, 205)), (int(X + math.cos(a_) * 9), int(Y - 4 + math.sin(a_) * 9)), 2)
             if active:
-                bx2, by2 = X + math.cos(ba) * 260, Y - 4 + math.sin(ba) * 260
+                bx2, by2 = X + math.cos(ba) * 150, Y - 4 + math.sin(ba) * 150
                 glow(c, X, Y - 4, 24, P["glow"] if P else (140, 230, 255), 90)
                 pygame.draw.line(c, P["glow"] if P else (90, 190, 240), (int(hx), int(hy)), (int(bx2), int(by2)), 3)
                 pygame.draw.line(c, P["acc"] if P else (235, 250, 255), (int(hx), int(hy)), (int(bx2), int(by2)), 1)
@@ -3931,7 +3931,7 @@ class Enemy:
             else:
                 glow(c, X, Y - 4, 12, P["glow"] if P else (110, 200, 255), 60)
                 pygame.draw.line(c, ci(P["body"] if P else (70, 150, 200)), (int(hx), int(hy)),
-                                 (int(X + math.cos(ba) * 120), int(Y - 4 + math.sin(ba) * 120)), 1)
+                                 (int(X + math.cos(ba) * 90), int(Y - 4 + math.sin(ba) * 90)), 1)
         elif k == "hex":
             shadow(c, X, Y + 6, 1.1)
             rot = t * 0.05 * self.strafe
