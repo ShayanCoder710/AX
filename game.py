@@ -6511,25 +6511,23 @@ class Game:
                 fh = 3 + int(2 * math.sin(t * 0.3 + tx))
                 pygame.draw.polygon(canvas, th["torch"], [(X - 2, Y + 2), (X, Y - fh), (X + 2, Y + 2)])
                 glow(canvas, X, Y + 12, 34, th["torch"], 95)
+        glow(canvas, 160, 74, 24, FORMS[0]["accent"], 66)
+        draw_hero(canvas, 160, 72, 0, math.sin(t * 0.02) * 0.4, t, False)
+        ptext(canvas, "SHAYAN", 160, 92, FORMS[0]["accent"], 13)
         for i in range(1, 6):
-            hx = cx + 0 + 52 + (i - 1) * 54
-            hx = 52 + (i - 1) * 54
-            hy = 104 + int(math.sin(t * 0.05 + i) * 2)
-            glow(canvas, hx, hy, 22, FORMS[i]["accent"], 90)
-            draw_hero(canvas, hx, hy, i, math.pi / 2 + math.sin(t * 0.03 + i) * 0.5, t, False)
-            ptext(canvas, FORMS[i]["name"], hx, hy + 17, FORMS[i]["accent"], 11)
-        draw_hero(canvas, 160, 78, 0, math.sin(t * 0.02) * 0.6 - 0.3, t, False)
-        ptext(canvas, "SHAYAN", 160, 90, FORMS[0]["accent"], 13)
+            hx = 44 + (i - 1) * 58
+            hy = 116
+            glow(canvas, hx, hy, 15, FORMS[i]["accent"], 50)
+            draw_hero(canvas, hx, hy, i, math.pi / 2, t, False)
+            ptext(canvas, FORMS[i]["name"], hx, hy + 15, FORMS[i]["accent"], 10)
         canvas.blit(self.vig, (0, 0))
         big = pygame.transform.scale(canvas, (SW, SH))
         screen.blit(big, (0, 0))
-        text(screen, "AX", 180, SW // 2, 110, WHITE, center=True)
-        text(screen, "One wrist device.  Five alien forms.  Endless dungeon.", 38, SW // 2, 190, (170, 230, 255), center=True)
-        text(screen, "THE OVERLORDS   " + "   ".join(b["name"] for b in BOSSES), 24, SW // 2, 224, (255, 130, 200), center=True)
+        text(screen, "AX", 150, SW // 2, 96, WHITE, center=True)
+        text(screen, "One wrist device.  Five alien forms.  Endless dungeon.", 32, SW // 2, 176, (170, 230, 255), center=True)
+        text(screen, "7 OVERLORDS AWAIT", 20, SW // 2, 210, (200, 150, 190), center=True)
         if (t // 30) % 2 == 0:
-            text(screen, "ENTER = SOLO     H = CREATE ONLINE ROOM     J = JOIN WITH ROOM CODE", 40, SW // 2, 552, (255, 240, 120), center=True)
-        text(screen, "ONLINE CO-OP: share a room code - no IP or router setup", 22, SW // 2, 584, (150, 220, 250), center=True)
-        text(screen, "Both players link up through the game's PHP relay", 22, SW // 2, 616, (130, 170, 220), center=True)
+            text(screen, "ENTER = SOLO      H = CREATE ONLINE ROOM      J = JOIN WITH ROOM CODE", 34, SW // 2, 568, (255, 240, 120), center=True)
         text(screen, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   K special   TAB weapon   F talk", 20, SW // 2, 648, (190, 190, 230), center=True)
         text(screen, "Best score: %d" % self.hi, 26, SW - 20, 16, (180, 180, 220), right=True)
         text(screen, "SOUND %d%%   (+ / -)" % int(round(VOL * 100)), 26, 20, 16, (180, 180, 220))
@@ -6539,13 +6537,24 @@ class Game:
         if self.menu_msg:
             text(screen, self.menu_msg, 22, SW // 2, 712, (255, 140, 120), center=True)
         if self.cont_ask:
-            self.overlay(170)
-            si = self.save_info or {}
-            text(screen, "CONTINUE YOUR SAVE?", 72, SW // 2, 300, (150, 255, 180), center=True)
-            text(screen, "Floor %d  -  Score %d" % (si.get("floor", 1), si.get("score", 0)), 34, SW // 2, 372,
-                 (210, 210, 240), center=True)
-            text(screen, "ENTER = CONTINUE     N = NEW GAME     BACKSPACE = BACK", 32, SW // 2, 448,
-                 (255, 240, 120), center=True)
+            self._save_modal()
+
+    def _save_modal(self):
+        bd = pygame.Surface((SW, SH))
+        bd.fill((12, 14, 34))
+        bd.set_alpha(215)
+        screen.blit(bd, (0, 0))
+        si = self.save_info or {}
+        pw, ph = 560, 216
+        panel = pygame.Rect(SW // 2 - pw // 2, SH // 2 - ph // 2, pw, ph)
+        glow(screen, panel.centerx, panel.centery, 240, (110, 205, 165), 55)
+        pygame.draw.rect(screen, (24, 22, 46), panel, border_radius=18)
+        pygame.draw.rect(screen, (110, 205, 165), panel, 3, border_radius=18)
+        text(screen, "CONTINUE YOUR SAVE?", 40, panel.centerx, panel.top + 56, (150, 255, 185), center=True)
+        text(screen, "Floor %d      -      Score %d" % (si.get("floor", 1), si.get("score", 0)), 26, panel.centerx,
+             panel.top + 110, (220, 220, 245), center=True)
+        text(screen, "ENTER = CONTINUE      N = NEW GAME      BACKSPACE = CANCEL", 22, panel.centerx,
+             panel.top + 168, (255, 240, 130), center=True)
 
 
 # ------------------------------------------------------------------ online relay
