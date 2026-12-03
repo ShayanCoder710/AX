@@ -503,6 +503,14 @@ MOUNT = dict(name="HOVER TANK", cd=22, dmg=34, spd=3.4, max_hp=720, wear=0.24)
 ALLY_MAX_FIGHTS = 4
 PET_MAX_FIGHTS = 6
 
+class _AllyTarget:
+    __slots__ = ("x", "y", "vx", "vy", "dmg_mult", "form", "leech", "hp", "max_hp")
+    def __init__(self, a):
+        self.x, self.y = a["x"], a["y"]
+        self.vx, self.vy = a.get("vx", 0.0), a.get("vy", 0.0)
+        self.dmg_mult, self.form, self.leech = 1.0, 0, 0
+        self.hp, self.max_hp = 1, 1
+
 ALLY_TYPES = {
     "angel": dict(name="ANGEL", col=(255, 245, 205), glow=(255, 235, 150), accent=(255, 210, 110),
                   fire="holy", cd=18, dmg=9, spd=4.4, ranged=True),
@@ -2751,9 +2759,17 @@ class Enemy:
             else:
                 self.face = tgt
         getattr(self, "ai_" + self.kind)(g, p, room, dx, dy, dist)
-        if self.touch > 0 and self.touch_cd == 0 and dist < self.rad + 5 and self.state not in ("recover",):
+        if self.touch > 0 and self.touch_cd == 0 and self.state not in ("recover",):
             mult = 1.5 if self.state in ("dash", "charge") else 1.0
-            if p.hurt(g, self.touch * self.dscale * mult, self.x, self.y):
+            dealt = False
+            if dist < self.rad + 5:
+                dealt = p.hurt(g, self.touch * self.dscale * mult, self.x, self.y) or dealt
+            a_ = room.ally
+            if a_ and not a_.get("dead") and math.hypot(a_["x"] - self.x, a_["y"] - self.y) < self.rad + 7:
+                a_["hp"] -= self.touch * self.dscale * mult
+                g.burst(a_["x"], a_["y"], ALLY_TYPES[a_["type"]]["glow"], 5, 1.5, 16, 2, 0)
+                dealt = True
+            if dealt:
                 self.touch_cd = 50
 
     # ---- individual ai
@@ -4749,12 +4765,17 @@ class Game:
         self.bullets = []
         for q in self.players:
             if q is not None:
-                if q.mounted:
-                    q.mounted["boarded"] = False
-                    q.mounted["rider"] = None
+                carried = q.mounted
                 q.mounted = None
                 if q.pet:
                     q.pet["x"], q.pet["y"] = q.x, q.y + 22
+                if carried and not carried.get("broken"):
+                    m2 = dict(carried)
+                    m2["x"], m2["y"] = clamp(q.x, 24, RPW - 24), clamp(q.y, 24, RPH - 24)
+                    m2["boarded"] = True
+                    m2["rider"] = q
+                    r.mount = m2
+                    q.mounted = m2
         self.fx = []
         self.dialog = None
         r._flow_key = None
@@ -4800,9 +4821,17 @@ class Game:
 
     def nearest_player(self, x, y):
         alive = self.alive_players()
-        if not alive:
-            return self.players[0]
-        return min(alive, key=lambda p: (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y))
+        best, bd = None, 1e18
+        for p in alive:
+            dd = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y)
+            if dd < bd:
+                best, bd = p, dd
+        a_ = self.room.ally if self.room else None
+        if a_ and not a_.get("dead"):
+            dd = (a_["x"] - x) * (a_["x"] - x) + (a_["y"] - y) * (a_["y"] - y)
+            if dd < bd:
+                best = _AllyTarget(a_)
+        return best if best is not None else self.players[0]
 
     def local_player(self):
         if self.mode == "client":
@@ -6454,13 +6483,22 @@ class Game:
                             b["life"] = 0
                             break
             else:
-                for q in self.players:
-                    if q is None or q.hp <= 0:
-                        continue
-                    if q.inv == 0 and q.roll <= 0 and q.dash <= 0 and math.hypot(q.x - b["x"], q.y - b["y"]) < b["r"] + 3.5:
-                        q.hurt(self, b["dmg"], b["x"] - b["vx"], b["y"] - b["vy"])
+                a_ = room.ally
+                consumed = False
+                if a_ and not a_.get("dead") and math.hypot(a_["x"] - b["x"], a_["y"] - b["y"]) < b["r"] + 6:
+                    a_["hp"] -= b["dmg"]
+                    self.burst(b["x"], b["y"], ALLY_TYPES[a_["type"]]["glow"], 4, 1.3, 14, 1, 0)
+                    if b.get("pierce", 0) <= 0:
                         b["life"] = 0
-                        break
+                        consumed = True
+                if not consumed:
+                    for q in self.players:
+                        if q is None or q.hp <= 0:
+                            continue
+                        if q.inv == 0 and q.roll <= 0 and q.dash <= 0 and math.hypot(q.x - b["x"], q.y - b["y"]) < b["r"] + 3.5:
+                            q.hurt(self, b["dmg"], b["x"] - b["vx"], b["y"] - b["vy"])
+                            b["life"] = 0
+                            break
         self.bullets = [b for b in self.bullets if b["life"] > 0]
 
     def update_pickups(self):
