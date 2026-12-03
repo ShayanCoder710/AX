@@ -490,6 +490,49 @@ WEAPONS = [
     dict(name="ORBIT", desc="Radial discharge around you", cd=34, col=(170, 110, 230), glow=(220, 160, 255), len=8),
 ]
 
+RELICS = [
+    dict(name="AEGIS CORE", desc="+30 max shield", col=(120, 200, 255), fx="shield"),
+    dict(name="TITAN PLATE", desc="+35 max HP", col=(255, 130, 90), fx="hp"),
+    dict(name="RUNNER GEL", desc="+15% move speed", col=(150, 255, 130), fx="speed"),
+    dict(name="OVERCLOCK", desc="+18% fire rate", col=(255, 220, 90), fx="fire"),
+    dict(name="ARC REACTOR", desc="+shield & energy regen", col=(200, 140, 255), fx="regen"),
+]
+
+MOUNT = dict(name="HOVER TANK", cd=22, dmg=34, spd=3.4, max_hp=220, wear=0.34)
+
+ALLY_MAX_FIGHTS = 4
+PET_MAX_FIGHTS = 6
+
+ALLY_TYPES = {
+    "angel": dict(name="ANGEL", col=(255, 245, 205), glow=(255, 235, 150), accent=(255, 210, 110),
+                  fire="holy", cd=18, dmg=11, spd=4.4, ranged=True),
+    "devil": dict(name="DEVIL", col=(150, 40, 34), glow=(255, 90, 60), accent=(255, 140, 60),
+                  fire="hell", cd=30, dmg=24, spd=3.0, ranged=True),
+    "wisp": dict(name="WISP", col=(150, 240, 255), glow=(120, 230, 255), accent=(220, 255, 255),
+                 fire="bolt", cd=12, dmg=5, spd=5.0, ranged=True),
+    "sprout": dict(name="SPROUT", col=(110, 215, 120), glow=(100, 210, 110), accent=(180, 255, 160),
+                   fire="melee", cd=46, dmg=18, spd=4.2, ranged=False),
+    "mech": dict(name="WARDEN MECH", col=(190, 195, 215), glow=(150, 175, 230), accent=(255, 200, 120),
+                 fire="pierce", cd=24, dmg=15, spd=3.4, ranged=True),
+    "frost": dict(name="FROST WYRM", col=(175, 230, 255), glow=(150, 220, 255), accent=(230, 250, 255),
+                  fire="frost", cd=20, dmg=12, spd=3.8, ranged=True),
+}
+FIRE_STYLES = {
+    "holy": dict(col=(255, 240, 170), kind="nova", w=5, sp=4.6),
+    "hell": dict(col=(255, 110, 60), kind="blast", w=5, sp=4.0),
+    "bolt": dict(col=(150, 235, 255), kind="bolt", w=2, sp=6.0),
+    "pierce": dict(col=(255, 200, 120), kind="rail", w=4, sp=8.0),
+    "frost": dict(col=(180, 235, 255), kind="frost", w=3, sp=5.0),
+}
+THEME_ALLY = {
+    "INFERNO": "angel", "MOLTEN ABYSS": "angel", "ASHEN REACH": "devil",
+    "CELESTIAL GARDEN": "devil", "GOLDEN SANCTUM": "angel",
+    "GLACIER WASTE": "frost", "FROZEN CORE": "frost", "GLASS CAVERN": "frost", "SUNDERED TIDE": "frost",
+    "CRYPT": "wisp", "VOID SPIRE": "wisp", "NEON DOME": "mech",
+    "FORGE": "mech", "DUSTWORN DUNES": "mech",
+    "OVERGROWN VAULT": "sprout", "FUNGAL DEPTHS": "sprout", "SUNKEN TEMPLE": "sprout",
+}
+
 
 def _weapon_slots(p):
     n = len(p.weapons)
@@ -937,6 +980,8 @@ class Room:
         self.has_gas = False
         self.npc = None
         self.shop = None
+        self.mount = None
+        self.ally = None
         self.has_lava = False
         self.torches = []
         self.bg = None
@@ -1381,8 +1426,11 @@ class Room:
             self.chest = [CX * T + 8, CY * T + 8, False]
         elif self.kind == "fountain":
             self.fountain = [CX * T + 8, CY * T + 8, False]
+            self.mount = dict(x=(CX + 6) * T + 8, y=(CY + 5) * T + 8, boarded=False, rider=None, cd=0)
         elif self.kind == "shop":
             self.npc = dict(kind="merchant", name="Rostam", x=CX * T + 8, y=(CY - 2) * T + 8)
+        elif self.kind == "elite":
+            self.mount = dict(x=(CX + 6) * T + 8, y=(CY + 5) * T + 8, boarded=False, rider=None, cd=0)
         if self.kind == "start":
             self.npc = dict(kind="guide", name="Sohrab", x=(CX + 3) * T + 8, y=(CY - 2) * T + 8)
 
@@ -1921,6 +1969,68 @@ class Player:
         self.moving = False
         self.flip = 0
         self.trail = []
+        self.pet = None
+        self.relics = []
+        self.relic = -1
+        self.mounted = None
+
+    def _relic_stat(self, idx, on):
+        r = RELICS[idx]
+        s = 1 if on else -1
+        fx = r["fx"]
+        if fx == "shield":
+            self.max_shield += 30 * s
+            self.shield = max(0, min(self.max_shield, self.shield + (30 if on else 0)))
+        elif fx == "hp":
+            self.max_hp += 35 * s
+            self.hp = max(0, min(self.max_hp, self.hp + (35 if on else 0)))
+        elif fx == "speed":
+            self.speed_mult += 0.15 * s
+        elif fx == "fire":
+            self.fire_mult -= 0.18 * s
+
+    def gain_relic(self, g):
+        idx = random.randrange(len(RELICS))
+        if idx not in self.relics:
+            self.relics.append(idx)
+        if self.relic < 0:
+            self.relic = idx
+            self._relic_stat(idx, True)
+        g.float_text(self.x, self.y - 22, "RELIC: " + RELICS[idx]["name"], RELICS[idx]["col"])
+        g.burst(self.x, self.y, RELICS[idx]["col"], 16, 2.0, 28, 2, 0.01)
+        sfx("switch")
+
+    def cycle_relic(self, g):
+        if not self.relics:
+            g.float_text(self.x, self.y - 18, "NO RELIC", (200, 200, 230))
+            sfx("block")
+            return
+        i = (self.relics.index(self.relic) + 1) % len(self.relics) if self.relic in self.relics else 0
+        if self.relic >= 0:
+            self._relic_stat(self.relic, False)
+        self.relic = self.relics[i]
+        self._relic_stat(self.relic, True)
+        g.float_text(self.x, self.y - 18, RELICS[self.relic]["name"], RELICS[self.relic]["col"])
+        sfx("switch")
+
+    def gain_companion(self, g, kind):
+        if kind == "ally":
+            ra = g.room.ally
+            if ra and not ra.get("dead"):
+                ra["max_hp"] += 40
+                ra["hp"] = ra["max_hp"]
+                g.float_text(self.x, self.y - 22, "%s BUFFED" % ra["name"], (180, 235, 255))
+            else:
+                g.summon_ally()
+        else:
+            if self.pet:
+                self.pet["pow"] = self.pet.get("pow", 1.0) + 0.4
+                g.float_text(self.x, self.y - 22, "KITTEN FEROUS!", (96, 165, 250))
+                return
+            self.pet = g._make_pet(self.x, self.y + 14)
+            g.float_text(self.x, self.y - 24, "BLUE KITTEN JOINS!", (96, 165, 250))
+        g.burst(self.x, self.y, (150, 210, 255), 18, 2.2, 30, 2, 0.01)
+        sfx("pickup")
 
     def eff_dmg(self):
         return self.dmg_mult * (1.25 if self.buff == "SURGE" else 1.0)
@@ -1983,6 +2093,8 @@ class Player:
             g.burst(self.x, self.y, f["accent"], 2, 0.8, 14, 2, 0)
         else:
             spd = f["speed"] * self.speed_mult * (1.3 if self.buff == "SWIFT" else 1.0)
+            if self.mounted:
+                spd = MOUNT["spd"]
             self.vx += (mx * spd - self.vx) * 0.3
             self.vy += (my * spd - self.vy) * 0.3
             vx, vy = self.vx, self.vy
@@ -1992,6 +2104,8 @@ class Player:
         self.kx *= 0.8
         self.ky *= 0.8
         self.moving = math.hypot(vx, vy) > 0.25
+        if self.mounted:
+            g.mount_cannon(self)
         if self.moving and self.anim % 14 == 0 and self.roll <= 0:
             g.burst(self.x, self.y + 5, (170, 170, 190), 1, 0.4, 14, 1, 0)
         if self.roll <= 0 and g.room.tile_at(self.x, self.y + 3) == T_LAVA:
@@ -2339,6 +2453,10 @@ TRAIN_STEPS = [
     ("KILL", "SHOOT DOWN THE TRAINING DUMMY"),
     ("SHOP", "TALK TO MERCHANT ROSTAM - PRESS F WHEN NEAR"),
     ("UPGRADE", "OPEN THE CHEST - PICK 1 OF 3 UPGRADES"),
+    ("ALLY", "THE BIOME ALLY (ANGEL) FIGHTS FOR YOU IN THIS ROOM"),
+    ("PET", "THE BLUE KITTEN POUNCES ON FOES - IT NEVER DIES"),
+    ("MOUNT", "WALK TO THE HOVER TANK - PRESS G TO RIDE - IT WEARS OUT"),
+    ("RELIC", "PRESS V TO CYCLE YOUR EQUIPPED RELIC"),
     ("CHEATSHEET", "STUDY THE FORM & WEAPON REFERENCE (ENTER to continue)"),
     ("GUIDE", "PRESS K FOR THE FULL KEY GUIDE"),
     ("PAUSE", "PRESS P TO PAUSE, P AGAIN TO RESUME"),
@@ -4453,6 +4571,7 @@ class Game:
         self.floor = 1
         self.players = [Player()]
         self.player = self.players[0]
+        self.player.pet = self._make_pet(self.player.x, self.player.y + 14)
         self.remote_state = {}
         self.remote_prev = {}
         self.net_key = None
@@ -4486,6 +4605,7 @@ class Game:
         self.train_dummy_gone = False
         self.train_respawn = 0
         self.train_shop = self.train_upgrade = self.train_pause = self.train_help = 0
+        self.train_ally = self.train_pet = self.train_mount = self.train_relic = 0
         self.gen_floor()
 
     # ---- floor generation
@@ -4551,6 +4671,13 @@ class Game:
             elif r.kind in ("boss", "elite"):
                 r.waves_total = 1
             self.rooms[(gx, gy)] = r
+        ally_room = None
+        for k in order:
+            if self.rooms[k].kind == "combat":
+                ally_room = self.rooms[k]
+                break
+        if ally_room is not None:
+            ally_room.ally = self._make_ally(CX * T + 40, CY * T + 40, self.theme)
         self.boss_variant = boss_variant_for(self.floor)
         self.ambient = []
         vt = self.theme["ambtype"]
@@ -4620,6 +4747,15 @@ class Game:
                 q.roll = q.dash = 0
                 q.inv = 60
         self.bullets = []
+        for q in self.players:
+            if q is not None:
+                if q.mounted:
+                    q.mounted["boarded"] = False
+                    q.mounted["rider"] = None
+                    q.mounted["x"], q.mounted["y"] = q.mounted.get("home_x", q.mounted["x"]), q.mounted.get("home_y", q.mounted["y"])
+                q.mounted = None
+                if q.pet:
+                    q.pet["x"], q.pet["y"] = q.x, q.y + 14
         self.fx = []
         self.dialog = None
         r._flow_key = None
@@ -4647,6 +4783,8 @@ class Game:
             self.show_banner("HEALING FOUNTAIN")
         elif newly and r.kind == "shop":
             self.show_banner("MERCHANT ROSTAM")
+        if r.ally and not r.ally.get("dead"):
+            self.show_banner("%s STOOD BY YOU" % r.ally["name"].upper())
 
     def show_banner(self, s):
         self.banner = 110
@@ -4909,8 +5047,12 @@ class Game:
             r.pickups.append(dict(x=x, y=y, vx=1, vy=0.5, kind="hp", life=1200))
         elif not small and roll < 0.30:
             r.pickups.append(dict(x=x, y=y, vx=-1, vy=0.5, kind="en", life=1200))
+        if not small and roll < 0.40:
+            r.pickups.append(dict(x=x, y=y, vx=0, vy=-0.4, kind=random.choice(["ally", "pet", "relic"]), life=1500))
         if elite:
             self.drop_buff(x, y)
+            r.pickups.append(dict(x=x, y=y, vx=0.7, vy=-0.4, kind=random.choice(["ally", "pet"]), life=1500))
+            r.pickups.append(dict(x=x, y=y, vx=-0.7, vy=-0.4, kind="relic", life=1500))
 
     # ---- rooms flow
     def queue_spawn(self, kind, x, y, delay, elite):
@@ -4979,6 +5121,11 @@ class Game:
         r = self.room
         r.wave += 1
         r.state = "fight"
+        if r.ally and not r.ally.get("dead"):
+            r.ally["fights"] += 1
+        for q in self.players:
+            if q is not None and q.pet:
+                q.pet["fights"] += 1
         used = []
         if r.kind in ("boss", "elite"):
             mini = r.kind == "elite"
@@ -5014,6 +5161,12 @@ class Game:
         self.float_text(p0.x, p0.y - 22, "ROOM CLEARED", (255, 240, 130))
         if r.kind == "combat":
             self.drop_loot(CX * T + 8, CY * T + 8, coins=random.randint(6, 10), small=False)
+        for q in ap:
+            if q.pet:
+                q.pet["fights"] = q.pet.get("fights", 0) + 1
+        a = r.ally
+        if a and not a["dead"]:
+            a["fights"] = a.get("fights", 0) + 1
 
     def boss_defeated(self, boss):
         r = self.room
@@ -5236,6 +5389,8 @@ class Game:
                     enemies=[self.net_enemy(e) for e in r.enemies],
                     pk=[dict(x=round(k["x"], 1), y=round(k["y"], 1), vx=round(k["vx"], 2),
                              vy=round(k["vy"], 2), kn=k["kind"], lf=k["life"], bf=k.get("buff")) for k in r.pickups],
+                    ally=dict(r.ally) if r.ally else None,
+                    mount=dict(r.mount) if r.mount else None,
                     px=round(p.x, 1), py=round(p.y, 1), pform=p.form,
                     hi=self.hi)
 
@@ -5248,7 +5403,9 @@ class Game:
                                 dmg_mult=p.dmg_mult, speed_mult=p.speed_mult, guard=p.guard, leech=p.leech,
                                 fire_mult=p.fire_mult, pierce=p.pierce, crit=p.crit, magnet=getattr(p, "magnet", 0),
                                 forge=getattr(p, "forge", 0), buff=getattr(p, "buff"), buff_t=getattr(p, "buff_t", 0),
-                                weapons=list(p.weapons), weapon=p.weapon))
+                                weapons=list(p.weapons), weapon=p.weapon,
+                                relics=list(p.relics), relic=int(p.relic),
+                                pet=dict(p.pet) if p.pet else None))
         if self.state in ("play", "pause", "shop"):
             base.update(self.room_payload())
         return base
@@ -5312,6 +5469,18 @@ class Game:
         r.chest, r.fountain, r.portal = d.get("chest"), d.get("fountain"), d.get("portal")
         r.npc = d.get("npc")
         r.shop = d.get("shop")
+        ma = d.get("ally")
+        if ma:
+            base_ally = self._make_ally(ma.get("home_x", ma.get("x", CX * T + 40)), ma.get("home_y", ma.get("y", CY * T + 40)))
+            for kk in ("type", "name", "hp", "max_hp", "x", "y", "home_x", "home_y",
+                       "aim", "cd", "anim", "fights", "dead", "fire", "cd0", "dmg", "spd", "ranged"):
+                if kk in ma:
+                    base_ally[kk] = ma[kk]
+            r.ally = base_ally
+        mm = d.get("mount")
+        if mm:
+            r.mount = self._mount_obj(mm.get("x", CX * T + 8), mm.get("y", CY * T + 8))
+            r.mount.update(mm)
         r.spawnq = [list(s) for s in d.get("spawnq", [])]
         r.enemies = [self.client_enemy(e) for e in d.get("enemies", [])]
         r.pickups = [dict(x=a["x"], y=a["y"], vx=a["vx"], vy=a["vy"], kind=a["kn"], life=a["lf"], buff=a.get("bf")) for a in d.get("pk", [])]
@@ -5358,6 +5527,18 @@ class Game:
         p.shield = clamp(shield, 0, p.max_shield)
         p.energy = clamp(energy, 0, p.max_energy)
         p.weapons, p.weapon = weapons, weapon
+        p.relics = [int(r) for r in pd.get("relics", []) if 0 <= int(r) < len(RELICS)]
+        p.relic = int(pd.get("relic", -1)) if p.relics else -1
+        if p.relic >= 0 and p.relic not in p.relics:
+            p.relic = p.relics[0] if p.relics else -1
+        if p.relic >= 0:
+            p._relic_stat(p.relic, True)
+        pt = pd.get("pet")
+        if pt:
+            p.pet = self._make_pet(float(pt.get("x", p.x)), float(pt.get("y", p.y)))
+            for kk in ("hp", "max_hp", "pounces", "fights", "dead", "pow"):
+                if kk in pt:
+                    p.pet[kk] = pt[kk]
         self.gen_floor()
         if d.get("v") == 2:
             self._restore_rooms(d)
@@ -5389,6 +5570,7 @@ class Game:
         self.train_dummy_gone = False
         self.train_respawn = 0
         self.train_shop = self.train_upgrade = self.train_pause = self.train_help = 0
+        self.train_ally = self.train_pet = self.train_mount = self.train_relic = 0
         self._make_training_floor()
         self.state = "play"
         self.help = False
@@ -5413,6 +5595,13 @@ class Game:
         r.state = "done"
         r.npc = dict(kind="merchant", name="Rostam", x=22 * T + 8, y=12 * T + 8)
         r.chest = [7 * T + 8, 5 * T + 8, False]
+        r.mount = self._mount_obj(24 * T + 8, 13 * T + 8)
+        r.ally = self._make_ally(16 * T + 8, 13 * T + 8, {"name": "INFERNO"})
+        p = self.player
+        p.pet = self._make_pet(p.x, p.y + 14)
+        p.relics = [0, 1, 2]
+        p.relic = 0
+        p._relic_stat(0, True)
         self._spawn_dummy()
 
     def _spawn_dummy(self):
@@ -5464,6 +5653,10 @@ class Game:
             "KILL": self.train_killed,
             "SHOP": self.train_shop,
             "UPGRADE": self.train_upgrade,
+            "ALLY": r.ally and r.ally.get("shots", 0) >= 1,
+            "PET": p.pet and p.pet.get("pounces", 0) >= 1,
+            "MOUNT": r.mount and r.mount.get("boarded_once", False),
+            "RELIC": self.train_relic,
             "GUIDE": self.train_help,
             "PAUSE": self.train_pause,
         }.get(sid, False)
@@ -5500,6 +5693,14 @@ class Game:
             p.next_weapon(self)
         elif k == pygame.K_f:
             self.interact()
+        elif k == pygame.K_g:
+            self.toggle_mount(p)
+            if self.training and p.mounted is not None:
+                self.train_mount = 1
+        elif k == pygame.K_v:
+            p.cycle_relic(self)
+            if self.training:
+                self.train_relic = 1
 
     def adjust_volume(self, delta):
         global VOL
@@ -5777,6 +5978,7 @@ class Game:
         self.world_ready = False
         self.players = [Player()]
         self.player = self.players[0]
+        self.player.pet = self._make_pet(self.player.x, self.player.y + 14)
         self.remote_state = {}
         self.remote_prev = {}
         self.state = "menu"
@@ -6139,6 +6341,8 @@ class Game:
         if self.state != "play":
             return
         self.update_pickups()
+        self.update_companions()
+        self.update_room_allies()
         # chest / fountain / portal
         if r.chest and not r.chest[2]:
             q = self.nearest_player(r.chest[0], r.chest[1])
@@ -6276,7 +6480,7 @@ class Game:
             if alive:
                 p = min(alive, key=lambda q: (q.x - pk["x"]) ** 2 + (q.y - pk["y"]) ** 2)
                 d = math.hypot(p.x - pk["x"], p.y - pk["y"])
-                mag = 46 if pk["kind"] in ("coin", "buff") else 22
+                mag = 46 if pk["kind"] in ("coin", "buff", "ally", "pet", "relic") else 22
                 pull = 2.2
                 mg = getattr(p, "magnet", 0)
                 if mg > 0:
@@ -6303,11 +6507,215 @@ class Game:
                         self.float_text(p.x, p.y - 14, p.buff + "!", col)
                         self.burst(p.x, p.y, col, 14, 1.6, 24, 2, -0.02)
                         sfx("pickup")
+                    elif pk["kind"] == "ally":
+                        p.gain_companion(self, "ally")
+                    elif pk["kind"] == "pet":
+                        p.gain_companion(self, "pet")
+                    elif pk["kind"] == "relic":
+                        p.gain_relic(self)
                     else:
                         p.energy = min(p.max_energy, p.energy + 35)
                         self.float_text(p.x, p.y - 14, "+ENERGY", (110, 210, 255))
                         sfx("pickup")
         r.pickups = [pk for pk in r.pickups if pk["life"] > 0]
+
+    def mount_cannon(self, p):
+        m = p.mounted
+        if m is None:
+            return
+        if m["cd"] > 0:
+            m["cd"] -= 1
+            return
+        tgt, best = None, 240
+        for e in self.room.enemies:
+            if e.dead or e.spawn_t > 0:
+                continue
+            dd = math.hypot(e.x - p.x, e.y - p.y)
+            if dd < best:
+                best, tgt = dd, e
+        if tgt is None:
+            return
+        a = math.atan2(tgt.y - p.y, tgt.x - p.x)
+        for da in (-0.16, 0.0, 0.16):
+            ang = a + da
+            self.fire_bullet(p.x + math.cos(ang) * 12, p.y + math.sin(ang) * 12, ang, 5.2, MOUNT["dmg"] * p.dmg_mult,
+                             "p", (255, 180, 70), 4, 54, 3, "blast")
+        m["cd"] = MOUNT["cd"]
+        self.burst(p.x + math.cos(a) * 14, p.y + math.sin(a) * 14, (255, 190, 90), 3, 1.0, 16, 1, 0)
+        self.shake = max(self.shake, 2)
+        sfx("boom")
+
+    def toggle_mount(self, p):
+        m = self.room.mount
+        if m is not None and p.mounted is m:
+            m["boarded"] = False
+            m["rider"] = None
+            m["x"], m["y"] = m.get("home_x", m["x"]), m.get("home_y", m["y"])
+            p.mounted = None
+            p.kx, p.ky = 0, -1.6
+            self.float_text(p.x, p.y - 18, "DISMOUNT", (200, 200, 230))
+            sfx("block")
+            return
+        if m is not None and m.get("broken"):
+            self.float_text(p.x, p.y - 18, "TANK BROKEN", (255, 120, 80))
+            sfx("block")
+            return
+        if m is not None and not m["boarded"] and math.hypot(p.x - m["x"], p.y - m["y"]) < 30:
+            m["boarded"] = True
+            m["rider"] = p
+            m["cd"] = 0
+            m["boarded_once"] = True
+            p.mounted = m
+            self.float_text(p.x, p.y - 20, MOUNT["name"] + "!", (255, 190, 90))
+            self.burst(p.x, p.y, (255, 190, 90), 18, 2.2, 30, 2, 0.01)
+            sfx("morph")
+            return
+        self.float_text(p.x, p.y - 18, "NO MOUNT NEAR", (200, 200, 230))
+        sfx("block")
+
+    def break_mount(self, m, p):
+        m["broken"] = True
+        m["hp"] = 0
+        m["boarded"] = False
+        m["rider"] = None
+        if p is not None and p.mounted is m:
+            p.mounted = None
+            p.kx, p.ky = 0, -1.4
+        self.burst(m["x"], m["y"], (220, 150, 90), 20, 2.6, 30, 2, 0.02)
+        self.float_text(m["x"], m["y"] - 20, MOUNT["name"] + " BROKE!", (255, 120, 80))
+        sfx("explode")
+
+    def update_companions(self):
+        r = self.room
+        for p in self.players:
+            if p is None or p.hp <= 0:
+                continue
+            if p.mounted is not None and p.mounted is r.mount:
+                r.mount["x"], r.mount["y"] = p.x, p.y
+                if not r.mount.get("broken"):
+                    r.mount["hp"] = r.mount.get("hp", MOUNT["max_hp"]) - MOUNT["wear"]
+                    if r.mount["hp"] <= 0:
+                        self.break_mount(r.mount, p)
+            pt = p.pet
+            if pt and not pt.get("dead"):
+                pt["anim"] += 1
+                tgt, td = None, 1e9
+                for e in r.enemies:
+                    if e.dead or e.spawn_t > 0:
+                        continue
+                    dd = math.hypot(e.x - pt["x"], e.y - pt["y"])
+                    if dd < td:
+                        td, tgt = dd, e
+                dx, dy = p.x - pt["x"], p.y - pt["y"]
+                d = math.hypot(dx, dy)
+                if pt["pounce"] > 0:
+                    pt["pounce"] -= 1
+                    if tgt:
+                        ta = math.atan2(tgt.y - pt["y"], tgt.x - pt["x"])
+                        pt["x"] += math.cos(ta) * 4.6
+                        pt["y"] += math.sin(ta) * 4.6
+                        if pt["pounce"] == 0 and math.hypot(tgt.x - pt["x"], tgt.y - pt["y"]) < tgt.rad + 12:
+                            tgt.hurt(self, 34 * p.dmg_mult * pt.get("pow", 1.0), ta, 3.0, 22)
+                            self.burst(tgt.x, tgt.y, (150, 210, 255), 10, 1.6, 20, 2, 0)
+                            pt["pounce_cd"] = 74
+                            pt["pounces"] = pt.get("pounces", 0) + 1
+                else:
+                    spd = 2.6 if d > 60 else (2.0 if d > 20 else 1.4)
+                    if d > 0.1:
+                        pt["x"] += dx / d * spd
+                        pt["y"] += dy / d * spd
+                    if pt.get("pounce_cd", 0) > 0:
+                        pt["pounce_cd"] -= 1
+                    if tgt and td < 170 and pt.get("pounce_cd", 0) <= 0:
+                        pt["pounce"] = 12
+                        sfx("punch")
+
+    def update_room_allies(self):
+        r = self.room
+        a = r.ally
+        if a is None or a["dead"]:
+            return
+        a["anim"] += 1
+        spec = ALLY_TYPES[a["type"]]
+        tgt, td = None, 1e9
+        for e in r.enemies:
+            if e.dead or e.spawn_t > 0:
+                continue
+            dd = math.hypot(e.x - a["x"], e.y - a["y"])
+            if dd < td:
+                td, tgt = dd, e
+        if a["ranged"]:
+            dx, dy = a["home_x"] - a["x"], a["home_y"] - a["y"]
+            dd2 = math.hypot(dx, dy)
+            if dd2 > 5:
+                a["x"] += dx / dd2 * a["spd"]
+                a["y"] += dy / dd2 * a["spd"]
+        else:
+            if tgt:
+                ma = math.atan2(tgt.y - a["y"], tgt.x - a["x"])
+                a["x"] += math.cos(ma) * a["spd"]
+                a["y"] += math.sin(ma) * a["spd"]
+            else:
+                dx, dy = a["home_x"] - a["x"], a["home_y"] - a["y"]
+                dd2 = math.hypot(dx, dy)
+                if dd2 > 5:
+                    a["x"] += dx / dd2 * a["spd"] * 0.5
+                    a["y"] += dy / dd2 * a["spd"] * 0.5
+        if a["cd"] > 0:
+            a["cd"] -= 1
+        if tgt and td < 240:
+            a["aim"] = math.atan2(tgt.y - a["y"], tgt.x - a["x"])
+            if a["cd"] <= 0:
+                if a["ranged"]:
+                    st = FIRE_STYLES[a["fire"]]
+                    mx_ = a["x"] + math.cos(a["aim"]) * 10
+                    my_ = a["y"] + math.sin(a["aim"]) * 10
+                    pierce = 1 if a["fire"] == "pierce" else 0
+                    self.fire_bullet(mx_, my_, a["aim"], st["sp"], a["dmg"], "p", st["col"], st["w"], 50, pierce, st["kind"])
+                    a["cd"] = a["cd0"]
+                    a["shots"] = a.get("shots", 0) + 1
+                elif math.hypot(tgt.x - a["x"], tgt.y - a["y"]) < tgt.rad + 14:
+                    tgt.hurt(self, a["dmg"], a["aim"], 3.0, 20)
+                    self.burst(tgt.x, tgt.y, spec["glow"], 8, 1.6, 18, 2, 0)
+                    a["cd"] = a["cd0"]
+                    a["shots"] = a.get("shots", 0) + 1
+        for e in r.enemies:
+            if not e.dead and math.hypot(e.x - a["x"], e.y - a["y"]) < e.rad + 6:
+                a["hp"] -= 2.0
+        if a["fights"] >= ALLY_MAX_FIGHTS or a["hp"] <= 0:
+            self.burst(a["x"], a["y"], spec["glow"], 18, 2.2, 30, 2, 0.02)
+            self.float_text(a["x"], a["y"] - 16, a["name"] + " PERISHED", (200, 200, 230))
+            r.ally = None
+
+    def _mount_obj(self, x, y):
+        return dict(x=x, y=y, home_x=x, home_y=y, boarded=False, rider=None, cd=0,
+                    boarded_once=False, hp=MOUNT["max_hp"], broken=False)
+
+    def _make_ally(self, x, y, theme=None):
+        tname = (theme or self.theme)["name"]
+        key = THEME_ALLY.get(tname, "wisp")
+        spec = ALLY_TYPES[key]
+        return dict(type=key, name=spec["name"], x=x, y=y, home_x=x, home_y=y,
+                    hp=160, max_hp=160, aim=0.0, cd=0, anim=0, pounce=0, pounce_cd=0,
+                    fights=0, dead=False, fire=spec["fire"], cd0=spec["cd"],
+                    dmg=spec["dmg"], spd=spec["spd"], ranged=spec["ranged"])
+
+    def _make_pet(self, x, y):
+        return dict(x=x, y=y, hp=90, max_hp=90, pounce=0, pounce_cd=0, anim=0,
+                    fights=0, dead=False, pow=1.0)
+
+    def summon_ally(self, x=None, y=None, room=None, quiet=False):
+        room = room or self.room
+        if room.ally is not None and not room.ally.get("dead"):
+            if not quiet:
+                self.float_text(x or room.ally["x"], (y or room.ally["y"]) - 16, "ALLY ALREADY HERE", (200, 200, 230))
+            return
+        room.ally = self._make_ally(x or CX * T + 40, y or CY * T + 40, self.theme)
+        if not quiet:
+            spec = ALLY_TYPES[room.ally["type"]]
+            self.burst(room.ally["x"], room.ally["y"], spec["glow"], 16, 2.0, 28, 2, 0.01)
+            self.float_text(room.ally["x"], room.ally["y"] - 16, spec["name"] + " ARRIVES", spec["col"])
+            sfx("pickup")
 
     # ---- drawing: world
     def draw_world(self, c):
@@ -6428,6 +6836,8 @@ class Game:
             dr.append((r.portal[1], 5, r.portal, None))
         if r.npc:
             dr.append((r.npc["y"] + 8, 8, r.npc, None))
+        if r.mount:
+            dr.append((r.mount["y"] + 6, 9, r.mount, None))
         for e in r.enemies:
             dr.append((e.y + e.rad, 6, e, None))
         for q in self.players:
@@ -6449,6 +6859,8 @@ class Game:
                 self.draw_portal(c, a, cx, cy)
             elif kind == 8:
                 self.draw_npc(c, a, cx, cy)
+            elif kind == 9:
+                self.draw_mount(c, a, cx, cy)
             elif kind == 6:
                 a.draw(c, a.x - cx, a.y - cy, self)
             else:
@@ -6456,6 +6868,8 @@ class Game:
                 alive = [q for q in self.players if q is not None]
                 if len(alive) > 1:
                     ptext(c, a.name, a.x - cx, a.y - cy - 14, PARTY_COLORS.get(a.pid, (255, 255, 255)), 11)
+        self.draw_room_ally(c, cx, cy)
+        self.draw_companions(c, cx, cy)
         # bullets
         for b in self.bullets:
             X, Y = int(b["x"] - cx), int(b["y"] - cy)
@@ -6608,6 +7022,24 @@ class Game:
             circ_o(c, col, X, Y + bob, 4)
             pygame.draw.rect(c, (255, 255, 255), (X - 1, Y - 2 + bob, 2, 4))
             pygame.draw.rect(c, (255, 255, 255), (X - 2, Y - 1 + bob, 4, 2))
+        elif pk["kind"] == "ally":
+            glow(c, X, Y + bob, 11, (130, 220, 255), 190)
+            pygame.draw.rect(c, OUT, (X - 4, Y - 5 + bob, 8, 9), border_radius=2)
+            pygame.draw.rect(c, (150, 235, 255), (X - 3, Y - 4 + bob, 6, 5), border_radius=1)
+            pygame.draw.rect(c, (255, 255, 255), (X - 2, Y - 3 + bob, 4, 1))
+        elif pk["kind"] == "pet":
+            glow(c, X, Y + bob, 10, (255, 90, 40), 190)
+            pygame.draw.ellipse(c, OUT, (X - 4, Y - 3 + bob, 8, 7))
+            pygame.draw.ellipse(c, (235, 60, 30), (X - 3, Y - 2 + bob, 6, 5))
+            pygame.draw.rect(c, (255, 150, 40), (X, Y - 5 + bob, 2, 3))
+            pygame.draw.rect(c, (255, 215, 110), (X - 2, Y - 1 + bob, 1, 2))
+            pygame.draw.rect(c, (255, 215, 110), (X + 1, Y - 1 + bob, 1, 2))
+        elif pk["kind"] == "relic":
+            pulse = 0.7 + 0.3 * math.sin(self.t * 0.22)
+            glow(c, X, Y + bob, 12, (210, 150, 255), int(200 * pulse))
+            circ_o(c, OUT, X, Y + bob, 5)
+            circ_o(c, (220, 170, 255), X, Y + bob, 4)
+            pygame.draw.rect(c, (255, 255, 255), (X - 1, Y - 2 + bob, 2, 4))
         else:
             glow(c, X, Y + bob, 10, (80, 200, 255), 190)
             circ_o(c, (170, 235, 255), X, Y + bob, 3)
@@ -6669,6 +7101,170 @@ class Game:
         glow(c, X, Y, 10, (200, 220, 255), int(140 + 100 * pulse))
         ptext(c, "NEXT FLOOR", X, Y - 32, (215, 225, 255), 12)
 
+    def draw_mount(self, c, m, cx, cy):
+        X, Y = int(m["x"] - cx), int(m["y"] - cy)
+        if m.get("broken"):
+            pygame.draw.ellipse(c, (40, 40, 52), (X - 12, Y + 5, 24, 6))
+            pygame.draw.rect(c, (30, 30, 40), (X - 12, Y - 5, 24, 12), border_radius=4)
+            pygame.draw.rect(c, (70, 70, 84), (X - 11, Y - 4, 22, 10), border_radius=4)
+            for s_ in (-1, 1):
+                pygame.draw.rect(c, (55, 55, 70), (X + s_ * 10 - 2, Y - 2, 4, 8))
+            pygame.draw.line(c, (150, 90, 60), (X - 6, Y - 2), (X + 5, Y + 4), 1)
+            ptext(c, "BROKEN", X, Y + 15, (150, 90, 70), 9)
+            return
+        Y += 0 if m["boarded"] else int(2 * math.sin(self.t * 0.15))
+        gl = 150 if m["boarded"] else 80
+        shadow(c, X, Y + 9, 1.4)
+        glow(c, X, Y + 7, 16, (120, 200, 255), gl)
+        pygame.draw.ellipse(c, (50, 80, 120), (X - 12, Y + 5, 24, 5))
+        for s_ in (-1, 1):
+            rect_o(c, (80, 85, 105), X + s_ * 10 - 2, Y - 3, 4, 9)
+            glow(c, X + s_ * 11, Y + 5, 3, (150, 225, 255), gl)
+        pygame.draw.rect(c, OUT, (X - 12, Y - 5, 24, 12), border_radius=4)
+        pygame.draw.rect(c, (160, 170, 190), (X - 11, Y - 4, 22, 10), border_radius=4)
+        pygame.draw.rect(c, (95, 100, 120), (X - 11, Y + 3, 22, 4), border_radius=2)
+        circ_o(c, (110, 200, 245), X, Y - 2, 5)
+        pygame.draw.rect(c, (200, 245, 255), (X - 3, Y - 5, 6, 3))
+        circ_o(c, (255, 220, 120), X + 8, Y - 1, 2)
+        mh = m.get("hp", MOUNT["max_hp"])
+        pw = max(1, int(22 * clamp(mh / MOUNT["max_hp"], 0, 1)))
+        pygame.draw.rect(c, (28, 30, 44), (X - 12, Y - 16, 24, 3), border_radius=1)
+        pygame.draw.rect(c, (120, 220, 150) if mh > 60 else (255, 150, 60), (X - 11, Y - 15, pw, 1))
+        if m["boarded"]:
+            ptext(c, "RIDE", X, Y + 15, (255, 220, 150), 9)
+        else:
+            ptext(c, "G", X - 3, Y - 18, (160, 220, 255), 10)
+            ptext(c, "HOVER TANK", X, Y + 15, (200, 200, 220), 8)
+
+    def _draw_pet_sprite(self, c, X, Y, pt):
+        t = pt.get("anim", 0)
+        mv = (t // 5) % 2
+        wag = int(2 * math.sin(t * 0.35))
+        pounce = pt.get("pounce", 0) > 0
+        B, B2, DARK, EYE = (64, 100, 158), (120, 185, 255), (30, 48, 88), (245, 250, 255)
+        glow(c, X, Y - 1, 12, (96, 165, 255), 85)
+        shadow(c, X, Y + 8, 1.0 if not pounce else 0.55)
+        for i in range(5):
+            px, py = X - 7 - i * 2, Y + 1 - i * 3 - wag
+            pygame.draw.rect(c, DARK, (px - 1, py - 1, 3, 3), border_radius=1)
+            pygame.draw.rect(c, B, (px, py, 2, 2), border_radius=1)
+        pygame.draw.rect(c, B2, (X - 14, Y - 9 - wag, 3, 4), border_radius=1)
+        if not pounce:
+            rect_o(c, DARK, X - 4, Y + 4 - mv, 3, 4)
+            rect_o(c, DARK, X + 1, Y + 4 - (1 - mv), 3, 4)
+        pygame.draw.rect(c, OUT, (X - 7, Y - 4, 14, 9), border_radius=3)
+        pygame.draw.rect(c, B, (X - 6, Y - 3, 12, 7), border_radius=2)
+        pygame.draw.rect(c, B2, (X - 3, Y + 2, 6, 2), border_radius=1)
+        pygame.draw.polygon(c, OUT, [(X - 6, Y - 4), (X - 8, Y - 12), (X - 2, Y - 4)])
+        pygame.draw.polygon(c, B, [(X - 5, Y - 4), (X - 6, Y - 10), (X - 3, Y - 4)])
+        pygame.draw.polygon(c, B2, [(X - 5, Y - 5), (X - 6, Y - 8), (X - 4, Y - 4)])
+        pygame.draw.polygon(c, OUT, [(X + 2, Y - 4), (X + 4, Y - 12), (X + 8, Y - 4)])
+        pygame.draw.polygon(c, B, [(X + 3, Y - 4), (X + 6, Y - 10), (X + 5, Y - 4)])
+        pygame.draw.polygon(c, B2, [(X + 4, Y - 5), (X + 6, Y - 8), (X + 5, Y - 4)])
+        pygame.draw.rect(c, OUT, (X - 6, Y - 5, 12, 7), border_radius=2)
+        pygame.draw.rect(c, B, (X - 5, Y - 4, 10, 5), border_radius=1)
+        pygame.draw.rect(c, EYE, (X - 4, Y - 2, 3, 3))
+        pygame.draw.rect(c, EYE, (X + 1, Y - 2, 3, 3))
+        pygame.draw.rect(c, DARK, (X - 4, Y - 1, 1, 2))
+        pygame.draw.rect(c, DARK, (X + 3, Y - 1, 1, 2))
+        pygame.draw.polygon(c, B2, [(X - 1, Y + 2), (X + 1, Y + 2), (X, Y + 4)])
+        for s_ in (-1, 1):
+            pygame.draw.line(c, (210, 235, 255), (X + s_ * 5, Y + 1), (X + s_ * 9, Y - 1), 1)
+            pygame.draw.line(c, (210, 235, 255), (X + s_ * 5, Y + 2), (X + s_ * 9, Y + 3), 1)
+
+    def draw_companions(self, c, cx, cy):
+        for p in self.players:
+            if p is None or p.hp <= 0:
+                continue
+            pt = p.pet
+            if pt:
+                self._draw_pet_sprite(c, int(pt["x"] - cx), int(pt["y"] - cy), pt)
+
+    def draw_room_ally(self, c, cx, cy):
+        a = self.room.ally
+        if a is None or a.get("dead"):
+            return
+        X, Y = int(a["x"] - cx), int(a["y"] - cy)
+        spec = ALLY_TYPES[a["type"]]
+        gl, acc = spec["glow"], spec["accent"]
+        t = a["anim"]
+        wup = int(2 * math.sin(t * 0.2))
+        Y += int(2 * math.sin(t * 0.12))
+        shadow(c, X, Y + 9, 1.1)
+        glow(c, X, Y + 1, 9, gl, 55)
+        typ = a["type"]
+        if typ == "angel":
+            for s_ in (-1, 1):
+                pygame.draw.polygon(c, OUT, [(X + s_ * 3, Y - 2), (X + s_ * 15, Y - 11 - wup), (X + s_ * 9, Y + 5)])
+                pygame.draw.polygon(c, (255, 250, 230), [(X + s_ * 4, Y - 1), (X + s_ * 13, Y - 9 - wup), (X + s_ * 8, Y + 4)])
+            pygame.draw.polygon(c, OUT, [(X, Y - 6), (X + 6, Y + 1), (X, Y + 9), (X - 6, Y + 1)])
+            pygame.draw.polygon(c, (255, 249, 228), [(X, Y - 5), (X + 5, Y + 1), (X, Y + 8), (X - 5, Y + 1)])
+            pygame.draw.line(c, acc, (X, Y - 3), (X, Y + 7), 1)
+            pygame.draw.rect(c, (80, 62, 38), (X - 2, Y - 2, 1, 2))
+            pygame.draw.rect(c, (80, 62, 38), (X + 1, Y - 2, 1, 2))
+            pygame.draw.rect(c, (200, 175, 150), (X - 1, Y + 1, 2, 1))
+            pygame.draw.ellipse(c, OUT, (X - 5, Y - 15, 10, 4), 1)
+            pygame.draw.ellipse(c, (255, 224, 120), (X - 4, Y - 14, 8, 2), 1)
+        elif typ == "devil":
+            for s_ in (-1, 1):
+                pygame.draw.polygon(c, OUT, [(X + s_ * 4, Y - 3), (X + s_ * 14, Y - 10 - wup), (X + s_ * 7, Y + 5)])
+                pygame.draw.polygon(c, (150, 40, 34), [(X + s_ * 4, Y - 2), (X + s_ * 12, Y - 8 - wup), (X + s_ * 6, Y + 4)])
+            for s_ in (-1, 1):
+                line_o(c, (230, 120, 90), (X + s_ * 3, Y - 6), (X + s_ * 7, Y - 12), 2)
+            rect_o(c, (55, 26, 24), X - 4, Y + 4, 3, 5)
+            rect_o(c, (55, 26, 24), X + 1, Y + 4, 3, 5)
+            pygame.draw.rect(c, OUT, (X - 6, Y - 5, 12, 11), border_radius=3)
+            pygame.draw.rect(c, (155, 42, 36), (X - 5, Y - 4, 10, 9), border_radius=2)
+            pygame.draw.rect(c, acc, (X - 3, Y - 2, 2, 2))
+            pygame.draw.rect(c, acc, (X + 1, Y - 2, 2, 2))
+            line_o(c, acc, (X + 4, Y + 5), (X + 10, Y + 3), 1)
+            pygame.draw.polygon(c, acc, [(X + 10, Y + 1), (X + 13, Y + 3), (X + 10, Y + 5), (X + 9, Y + 3)])
+        elif typ == "wisp":
+            pygame.draw.polygon(c, OUT, [(X, Y - 8), (X + 7, Y + 1), (X, Y + 9), (X - 7, Y + 1)])
+            pygame.draw.polygon(c, (150, 240, 255), [(X, Y - 7), (X + 6, Y + 1), (X, Y + 8), (X - 6, Y + 1)])
+            pygame.draw.polygon(c, (225, 255, 255), [(X, Y - 4), (X + 3, Y + 1), (X, Y + 4)])
+            pygame.draw.rect(c, (18, 40, 60), (X - 2, Y - 1, 2, 3))
+            pygame.draw.rect(c, (18, 40, 60), (X + 1, Y - 1, 2, 3))
+            for i in range(4):
+                aa = t * 0.2 + i * 1.57
+                pygame.draw.rect(c, acc, (int(X + math.cos(aa) * 11) - 1, int(Y + math.sin(aa) * 10) - 1, 3, 3))
+        elif typ == "sprout":
+            pygame.draw.rect(c, OUT, (X - 5, Y + 1, 10, 7), border_radius=3)
+            pygame.draw.rect(c, (95, 200, 110), (X - 4, Y + 2, 8, 5), border_radius=2)
+            pygame.draw.rect(c, (25, 55, 30), (X - 3, Y + 3, 2, 2))
+            pygame.draw.rect(c, (25, 55, 30), (X + 1, Y + 3, 2, 2))
+            line_o(c, (60, 150, 70), (X, Y + 1), (X, Y - 8), 2)
+            pygame.draw.polygon(c, OUT, [(X, Y - 7), (X - 7, Y - 12), (X - 1, Y - 4)])
+            pygame.draw.polygon(c, (120, 225, 130), [(X, Y - 6), (X - 6, Y - 11), (X - 1, Y - 4)])
+            pygame.draw.polygon(c, OUT, [(X, Y - 7), (X + 7, Y - 12), (X + 1, Y - 4)])
+            pygame.draw.polygon(c, (120, 225, 130), [(X, Y - 6), (X + 6, Y - 11), (X + 1, Y - 4)])
+            pygame.draw.polygon(c, (175, 245, 180), [(X, Y - 9), (X - 2, Y - 12), (X, Y - 11), (X + 2, Y - 12)])
+        elif typ == "mech":
+            for s_ in (-1, 1):
+                rect_o(c, (70, 74, 95), X + s_ * 6 - 1, Y + 2, 4, 9)
+                pygame.draw.rect(c, acc, (X + s_ * 6 - 1, Y + 3, 4, 2))
+            pygame.draw.rect(c, OUT, (X - 7, Y - 4, 14, 10), border_radius=2)
+            pygame.draw.rect(c, (120, 130, 152), (X - 6, Y - 3, 12, 8), border_radius=2)
+            pygame.draw.rect(c, OUT, (X - 5, Y - 9, 10, 5), border_radius=1)
+            pygame.draw.rect(c, (150, 175, 230), (X - 4, Y - 8, 8, 3), border_radius=1)
+            pygame.draw.rect(c, acc, (X - 2, Y - 7, 4, 2))
+            pygame.draw.rect(c, (200, 205, 220), (X - 3, Y + 2, 6, 3), border_radius=1)
+            glow(c, X, Y + 6, 4, (255, 200, 120), 90)
+        else:
+            for s_ in (-2, 0, 2):
+                pygame.draw.polygon(c, OUT, [(X + s_ * 3 - 1, Y - 4), (X + s_ * 3, Y - 11), (X + s_ * 3 + 1, Y - 4)])
+                pygame.draw.rect(c, (220, 245, 255), (X + s_ * 3 - 1, Y - 9, 1, 5))
+            pygame.draw.polygon(c, OUT, [(X, Y - 6), (X + 6, Y + 1), (X, Y + 9), (X - 6, Y + 1)])
+            pygame.draw.polygon(c, (175, 230, 255), [(X, Y - 5), (X + 5, Y + 1), (X, Y + 8), (X - 5, Y + 1)])
+            pygame.draw.polygon(c, (235, 250, 255), [(X, Y - 5), (X + 2, Y - 1), (X - 2, Y - 1)])
+            pygame.draw.rect(c, (20, 50, 80), (X - 3, Y, 2, 2))
+            pygame.draw.rect(c, (20, 50, 80), (X + 1, Y, 2, 2))
+        ptext(c, a["name"], X, Y - 18, gl, 9)
+        if a["hp"] < a["max_hp"]:
+            bw = max(1, int((a["hp"] / a["max_hp"]) * 14))
+            pygame.draw.rect(c, (30, 30, 45), (X - 7, Y - 15, 14, 2))
+            pygame.draw.rect(c, gl, (X - 6, Y - 15, bw, 1))
+
     # ---- drawing: UI
     def bar(self, s, x, y, w, h, frac, col, back=(18, 16, 30)):
         pygame.draw.rect(s, back, (x, y, w, h), border_radius=5)
@@ -6728,6 +7324,15 @@ class Game:
                 text(s, WEAPONS[idx]["name"], 15, rr.centerx, rr.y + rr.h - 12, gl if sel else (175, 175, 205), center=True)
         if p.morph_cd > 60:
             text(s, "DEVICE COOLING %.1fs" % (p.morph_cd / 60), 20, 16, 256, (255, 150, 90))
+        gear = [RELICS[p.relic]["name"] + "  [V]" if p.relic >= 0 else "NO RELIC  [V]"]
+        ra = self.room.ally
+        if ra and not ra.get("dead"):
+            gear.append("%s %d/%d" % (ALLY_TYPES[ra["type"]]["name"], ALLY_MAX_FIGHTS - ra.get("fights", 0), ALLY_MAX_FIGHTS))
+        if p.pet:
+            gear.append("KITTEN")
+        if p.mounted:
+            gear.append("ON TANK [G]")
+        text(s, "   ".join(gear), 17, 16, 268, (205, 160, 255) if p.relic >= 0 else (150, 150, 190))
         text(s, "SCORE %d" % self.score, 40, SW - 18, 14, (255, 240, 150), right=True)
         text(s, "FLOOR %d    COINS %d" % (self.floor, self.coins), 26, SW - 18, 52, (210, 210, 255), right=True)
         text(s, "BEST %d" % self.hi, 20, SW - 18, 82, (160, 160, 200), right=True)
@@ -7140,10 +7745,11 @@ class Game:
         right = [
             ("TAB / B", "Switch weapon"),
             ("F", "Talk / shop"),
+            ("G", "Ride hover tank"),
+            ("V", "Cycle relic"),
             ("S / F5", "Save (pause)"),
             ("P / ESC", "Pause"),
             ("K", "This guide"),
-            ("+ / -", "Volume"),
         ]
         def row(col, key, label, x, y):
             text(screen, key, 24, x, y, (150, 220, 255))
@@ -7659,13 +8265,20 @@ def main():
         g.net_tick(ks)
         g.draw()
         ww, wh = window.get_size()
-        sc = min(ww / SW, wh / SH)
-        if int_scale and sc >= 1:
-            sc = int(sc)
-        size = (max(1, int(SW * sc)), max(1, int(SH * sc)))
-        frame = screen if size == (SW, SH) else pygame.transform.scale(screen, size)   # nearest = crisp pixels
-        window.fill((0, 0, 0))
-        window.blit(frame, ((ww - size[0]) // 2, (wh - size[1]) // 2))
+        if int_scale:
+            sc = max(1, int(min(ww / SW, wh / SH)))
+            size = (SW * sc, SH * sc)
+            frame = screen if size == (SW, SH) else pygame.transform.scale(screen, size)
+            if ww > size[0] or wh > size[1]:
+                bg = pygame.transform.smoothscale(frame, (max(2, ww // 4), max(2, wh // 4)))
+                bg = pygame.transform.gaussian_blur(bg, max(2, ww // 240))
+                bg = pygame.transform.smoothscale(bg, (ww, wh))
+                window.blit(bg, (0, 0))
+            else:
+                window.fill((8, 8, 16))
+            window.blit(frame, ((ww - size[0]) // 2, (wh - size[1]) // 2))
+        else:
+            window.blit(pygame.transform.smoothscale(screen, (max(1, ww), max(1, wh))), (0, 0))
         pygame.display.flip()
         clock.tick(FPS)
 
