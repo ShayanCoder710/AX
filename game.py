@@ -4740,7 +4740,10 @@ class Game:
                 ally_room = self.rooms[k]
                 break
         if ally_room is not None:
-            ally_room.ally = self._make_ally(CX * T + 40, CY * T + 40, self.theme)
+            al = self._make_ally(3 * T + 18, 3 * T + 18, self.theme)
+            al["caged"] = True
+            al["price"] = random.choice([0, 0, 0, int(12 + 4 * self.floor)])
+            ally_room.ally = al
         self.boss_variant = boss_variant_for(self.floor)
         self.ambient = []
         vt = self.theme["ambtype"]
@@ -5399,6 +5402,28 @@ class Game:
         return None
 
     def interact(self):
+        # caged ally?
+        a = self.room.ally
+        if a and a.get("caged"):
+            for p in self.alive_players():
+                if math.hypot(p.x - a["x"], p.y - a["y"]) < 28:
+                    price = a.get("price", 0)
+                    if price > 0:
+                        total_coins = sum(q.coins for q in self.players if q is not None)
+                        if total_coins >= price:
+                            for q in self.players:
+                                if q is not None and q.coins > 0:
+                                    take = min(q.coins, price)
+                                    q.coins -= take
+                                    price -= take
+                                    if price <= 0:
+                                        break
+                            self._free_caged_ally(a)
+                        else:
+                            self.dialog = dict(name="CAGE", text="NOT ENOUGH COINS", t=90)
+                    else:
+                        self._free_caged_ally(a)
+                    return
         n = self.near_npc()
         if not n:
             return
@@ -6752,6 +6777,8 @@ class Game:
         a = r.ally
         if a is None or a["dead"]:
             return
+        if a.get("caged"):
+            return
         a["anim"] += 1
         ox, oy = a["x"], a["y"]
         if a.get("swing", 0) > 0:
@@ -6833,6 +6860,14 @@ class Game:
                     hp=160, max_hp=160, aim=0.0, cd=0, anim=0, pounce=0, pounce_cd=0,
                     fights=0, dead=False, fire=spec["fire"], cd0=spec["cd"],
                     dmg=spec["dmg"], spd=spec["spd"], ranged=spec["ranged"])
+
+    def _free_caged_ally(self, a):
+        a["caged"] = False
+        a["x"] = a.get("home_x", CX * T + 40)
+        a["y"] = a.get("home_y", CY * T + 40)
+        sfx("pickup")
+        self.burst(a["x"], a["y"], ALLY_TYPES[a["type"]]["glow"], 18, 2.2, 28, 2, 0.02)
+        self.float_text(a["x"], a["y"] - 16, a["name"] + " FREED", (140, 255, 140))
 
     def _make_pet(self, x, y):
         return dict(x=x, y=y, hp=90, max_hp=90, pounce=0, pounce_cd=0, anim=0,
@@ -7325,6 +7360,24 @@ class Game:
         if a is None or a.get("dead"):
             return
         X, Y = int(a["x"] - cx), int(a["y"] - cy)
+        if a.get("caged"):
+            # cage bars
+            pygame.draw.rect(c, (70, 65, 60), (X - 10, Y - 16, 20, 22), border_radius=3)
+            for bx in range(-8, 10, 4):
+                pygame.draw.line(c, (90, 85, 80), (X + bx, Y - 14), (X + bx, Y + 4), 2)
+            pygame.draw.line(c, (90, 85, 80), (X - 10, Y - 2), (X + 10, Y - 2), 2)
+            pygame.draw.line(c, (90, 85, 80), (X - 10, Y + 2), (X + 10, Y + 2), 2)
+            price = a.get("price", 0)
+            if price > 0:
+                ptext(c, f"{price} COINS", X, Y - 20, (255, 210, 100), 9)
+            else:
+                ptext(c, "FREE", X, Y - 20, (140, 255, 140), 9)
+            # show ally preview inside
+            spec = ALLY_TYPES[a["type"]]
+            gl = spec["glow"]
+            glow(c, X, Y - 6, 8, gl, 40)
+            ptext(c, a["name"], X, Y + 8, (200, 200, 220), 8)
+            return
         spec = ALLY_TYPES[a["type"]]
         gl, acc = spec["glow"], spec["accent"]
         t = a["anim"]
