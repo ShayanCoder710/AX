@@ -2413,7 +2413,7 @@ class Player:
             return
         if self.form != 0:
             glow(c, X, Y, 18, f["accent"], 70)
-        draw_hero(c, X, Y, self.form, self.aim, self.anim, self.moving, self.flash > 0 and self.flash % 2 == 0,
+        draw_hero(c, X, Y, self.form, self.aim, self.anim, self.moving and self.mounted is None, self.flash > 0 and self.flash % 2 == 0,
                   self.roll > 0 or self.dash > 0, self.weapon)
 
 
@@ -6725,6 +6725,7 @@ class Game:
                         spd = 2.4 if ad > 48 else (1.7 if ad > 12 else 0.8)
                         pt["x"] += adx / ad * spd
                         pt["y"] += ady / ad * spd
+                    pt["moving"] = 1 if ad > 0.5 else 0
                     if pt.get("pounce_cd", 0) > 0:
                         pt["pounce_cd"] -= 1
                     if tgt and td < 170 and pt.get("pounce_cd", 0) <= 0:
@@ -7251,8 +7252,8 @@ class Game:
 
     def _draw_pet_sprite(self, c, X, Y, pt):
         t = pt.get("anim", 0)
-        mv = (t // 5) % 2
-        wag = int(2 * math.sin(t * 0.35))
+        mv = ((t // 5) % 2) if pt.get("moving") else 0
+        wag = int(2 * math.sin(t * 0.35)) if pt.get("moving") else 0
         pounce = pt.get("pounce", 0) > 0
         B, B2, DARK, EYE = (64, 100, 158), (120, 185, 255), (30, 48, 88), (245, 250, 255)
         glow(c, X, Y - 1, 12, (96, 165, 255), 85)
@@ -7279,7 +7280,6 @@ class Game:
         pygame.draw.rect(c, EYE, (X + 2, Y - 2, 2, 3), border_radius=1)
         pygame.draw.rect(c, DARK, (X - 4, Y - 1, 1, 1))
         pygame.draw.rect(c, DARK, (X + 3, Y - 1, 1, 1))
-        pygame.draw.rect(c, (250, 190, 210), (X - 1, Y + 2, 2, 1))
         for s_ in (-1, 1):
             pygame.draw.line(c, (210, 235, 255), (X + s_ * 4, Y + 2), (X + s_ * 7, Y + 1), 1)
 
@@ -7351,16 +7351,15 @@ class Game:
             pygame.draw.polygon(c, (120, 225, 130), [(X, Y - 6), (X + 6, Y - 11), (X + 1, Y - 4)])
             pygame.draw.polygon(c, (175, 245, 180), [(X, Y - 9), (X - 2, Y - 12), (X, Y - 11), (X + 2, Y - 12)])
         elif typ == "mech":
-            for s_ in (-1, 1):
-                rect_o(c, (70, 74, 95), X + s_ * 6 - 1, Y + 2, 4, 9)
-                pygame.draw.rect(c, acc, (X + s_ * 6 - 1, Y + 3, 4, 2))
-            pygame.draw.rect(c, OUT, (X - 7, Y - 4, 14, 10), border_radius=2)
-            pygame.draw.rect(c, (120, 130, 152), (X - 6, Y - 3, 12, 8), border_radius=2)
-            pygame.draw.rect(c, OUT, (X - 5, Y - 9, 10, 5), border_radius=1)
-            pygame.draw.rect(c, (150, 175, 230), (X - 4, Y - 8, 8, 3), border_radius=1)
-            pygame.draw.rect(c, acc, (X - 2, Y - 7, 4, 2))
-            pygame.draw.rect(c, (200, 205, 220), (X - 3, Y + 2, 6, 3), border_radius=1)
-            glow(c, X, Y + 6, 4, (255, 200, 120), 90)
+            pygame.draw.rect(c, (58, 62, 82), (X - 5, Y + 5, 4, 3), border_radius=1)
+            pygame.draw.rect(c, (58, 62, 82), (X + 1, Y + 5, 4, 3), border_radius=1)
+            pygame.draw.rect(c, OUT, (X - 6, Y - 3, 12, 8), border_radius=2)
+            pygame.draw.rect(c, (130, 140, 168), (X - 5, Y - 2, 10, 6), border_radius=2)
+            pygame.draw.rect(c, acc, (X - 2, Y + 1, 4, 2), border_radius=1)
+            pygame.draw.rect(c, OUT, (X - 4, Y - 8, 8, 5), border_radius=1)
+            pygame.draw.rect(c, acc, (X - 3, Y - 7, 6, 2), border_radius=1)
+            pygame.draw.line(c, OUT, (X + 3, Y - 8), (X + 5, Y - 11), 1)
+            glow(c, X, Y + 1, 5, (255, 200, 120), 70)
         else:
             for s_ in (-2, 0, 2):
                 pygame.draw.polygon(c, OUT, [(X + s_ * 3 - 1, Y - 4), (X + s_ * 3, Y - 11), (X + s_ * 3 + 1, Y - 4)])
