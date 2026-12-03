@@ -504,12 +504,22 @@ ALLY_MAX_FIGHTS = 4
 PET_MAX_FIGHTS = 6
 
 class _AllyTarget:
-    __slots__ = ("x", "y", "vx", "vy", "dmg_mult", "form", "leech", "hp", "max_hp")
     def __init__(self, a):
+        self._a = a
         self.x, self.y = a["x"], a["y"]
         self.vx, self.vy = a.get("vx", 0.0), a.get("vy", 0.0)
+        self.kx, self.ky, self.aim = 0.0, 0.0, 0.0
         self.dmg_mult, self.form, self.leech = 1.0, 0, 0
-        self.hp, self.max_hp = 1, 1
+        self.hp, self.max_hp = a.get("hp", 1), a.get("max_hp", a.get("hp", 1))
+        self.shield, self.max_shield, self.inv, self.roll, self.dash = 0, 0, 0, 0, 0
+    def hurt(self, g, dmg, sx, sy):
+        if isinstance(self._a, dict):
+            self._a["hp"] = self._a.get("hp", 1) - dmg
+        return False
+    def __getattr__(self, name):
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(name)
+        return 0.0
 
 ALLY_TYPES = {
     "angel": dict(name="ANGEL", col=(255, 245, 205), glow=(255, 235, 150), accent=(255, 210, 110),
@@ -8331,7 +8341,7 @@ def main():
             window.fill((8, 8, 16))
             fit = min(ww / SW, wh / SH)
             fw, fh = max(1, int(SW * fit)), max(1, int(SH * fit))
-            window.blit(pygame.transform.smoothscale(screen, (fw, fh)), ((ww - fw) // 2, (wh - fh) // 2))
+            window.blit(pygame.transform.scale(screen, (fw, fh)), ((ww - fw) // 2, (wh - fh) // 2))
         pygame.display.flip()
         clock.tick(FPS)
 
