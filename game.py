@@ -2450,7 +2450,7 @@ FLOOR_POOLS = {
     6: [("brute", 3), ("bomber", 2), ("spitter", 2), ("mender", 2)],
 }
 def biome_of(f):
-    if f in (1, 2):
+    if f in (11, 12):
         return "desert"
     if f in (3, 4):
         return "celestial"
@@ -2506,6 +2506,8 @@ def cycle_theme(f):
     return CYCLE_THEMES[((f - 7) // 2) % len(CYCLE_THEMES)]
 
 def boss_variant_for(f):
+    if f in (1, 2):
+        return THEME_BOSS[cycle_theme(11)]
     bm = biome_of(f)
     if bm in BOSS_BIOME:
         return BOSS_BIOME[bm]
@@ -2527,6 +2529,15 @@ CYCLE_PAL = {
     12: dict(body=(206, 86, 56),   dark=(116, 44, 34), limb=(240, 138, 78),  acc=(255, 198, 98),  glow=(255, 118, 56),  eye=(255, 218, 130)),
     16: dict(body=(206, 226, 248), dark=(150, 180, 214),limb=(232, 246, 255), acc=(255, 255, 255), glow=(190, 226, 255), eye=(150, 200, 255)),
 }
+
+def enemy_pal_of(f):
+    if f in (1, 2):
+        return CYCLE_PAL[cycle_theme(11)]
+    if f in (11, 12):
+        return None
+    if f >= 7:
+        return CYCLE_PAL[cycle_theme(f)]
+    return None
 
 
 DIRS8 = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -3630,7 +3641,7 @@ class Enemy:
             glow(c, X, Y, 18, (255, 210, 70), 110)
         mv = (t // 6) % 2
         bm = biome_of(self.floor)
-        P = CYCLE_PAL[cycle_theme(self.floor)] if self.floor >= 7 else None
+        P = enemy_pal_of(self.floor)
         if k == "grunt" and bm == "desert":
             shadow(c, X, Y + 6)
             rect_o(c, C((150, 120, 78)), X - 3, Y + 2 - mv, 2, 4)
