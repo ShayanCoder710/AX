@@ -6690,9 +6690,7 @@ class Game:
             dd = math.hypot(e.x - a["x"], e.y - a["y"])
             if dd < td:
                 td, tgt = dd, e
-        if a.get("wander_t") is None:
-            a["wander_t"] = 0
-            a["wander_x"], a["wander_y"] = a["home_x"], a["home_y"]
+        p_ = self.local_player()
         if tgt:
             if a["ranged"]:
                 if math.hypot(tgt.x - a["x"], tgt.y - a["y"]) > 150:
@@ -6704,17 +6702,23 @@ class Game:
                 a["x"] += math.cos(ma) * a["spd"]
                 a["y"] += math.sin(ma) * a["spd"]
         else:
-            a["wander_t"] -= 1
-            dx, dy = a["wander_x"] - a["x"], a["wander_y"] - a["y"]
-            dw = math.hypot(dx, dy)
-            if dw < 6 or a["wander_t"] <= 0:
-                a["wander_x"] = random.uniform(50, max(51, RPW - 50))
-                a["wander_y"] = random.uniform(50, max(51, RPH - 50))
-                a["wander_t"] = random.randint(100, 260)
-            if dw > 1:
-                sp = a["spd"] * (0.55 if a["ranged"] else 0.8)
-                a["x"] += dx / dw * sp
-                a["y"] += dy / dw * sp
+            fdx, fdy = p_.x - a["x"], p_.y - a["y"]
+            fd = math.hypot(fdx, fdy)
+            gap = 40
+            if fd > gap:
+                a["x"] += fdx / fd * a["spd"]
+                a["y"] += fdy / fd * a["spd"]
+            elif fd > 0.1 and fd < gap * 0.5:
+                a["x"] -= fdx / fd * a["spd"] * 0.4
+                a["y"] -= fdy / fd * a["spd"] * 0.4
+            pt_ = p_.pet
+            if pt_ and not pt_.get("dead"):
+                pdx, pdy = a["x"] - pt_["x"], a["y"] - pt_["y"]
+                pd = math.hypot(pdx, pdy)
+                if pd < 16:
+                    ux, uy = (pdx / pd, pdy / pd) if pd > 0.1 else (0.0, 1.0)
+                    a["x"] += ux * 1.2
+                    a["y"] += uy * 1.2
         if a["cd"] > 0:
             a["cd"] -= 1
         if tgt and td < 240:
@@ -7198,11 +7202,10 @@ class Game:
         B, B2, DARK, EYE = (64, 100, 158), (120, 185, 255), (30, 48, 88), (245, 250, 255)
         glow(c, X, Y - 1, 12, (96, 165, 255), 85)
         shadow(c, X, Y + 8, 1.0 if not pounce else 0.55)
-        for i in range(5):
-            px, py = X - 7 - i * 2, Y + 1 - i * 3 - wag
-            pygame.draw.rect(c, DARK, (px - 1, py - 1, 3, 3), border_radius=1)
-            pygame.draw.rect(c, B, (px, py, 2, 2), border_radius=1)
-        pygame.draw.rect(c, B2, (X - 14, Y - 9 - wag, 3, 4), border_radius=1)
+        tail = [(X - 6, Y + 4), (X - 11 - wag, Y + 3), (X - 13 - wag, Y - 2), (X - 11 - wag, Y - 6)]
+        pygame.draw.lines(c, DARK, False, [(q_[0] - 1, q_[1] - 1) for q_ in tail], 4)
+        pygame.draw.lines(c, B, False, tail, 2)
+        pygame.draw.circle(c, B2, (tail[-1][0], tail[-1][1]), 2)
         if not pounce:
             rect_o(c, DARK, X - 4, Y + 4 - mv, 3, 4)
             rect_o(c, DARK, X + 1, Y + 4 - (1 - mv), 3, 4)
@@ -7215,16 +7218,15 @@ class Game:
         pygame.draw.polygon(c, OUT, [(X + 2, Y - 4), (X + 4, Y - 12), (X + 8, Y - 4)])
         pygame.draw.polygon(c, B, [(X + 3, Y - 4), (X + 6, Y - 10), (X + 5, Y - 4)])
         pygame.draw.polygon(c, B2, [(X + 4, Y - 5), (X + 6, Y - 8), (X + 5, Y - 4)])
-        pygame.draw.rect(c, OUT, (X - 6, Y - 5, 12, 7), border_radius=2)
-        pygame.draw.rect(c, B, (X - 5, Y - 4, 10, 5), border_radius=1)
-        pygame.draw.rect(c, EYE, (X - 4, Y - 2, 3, 3))
-        pygame.draw.rect(c, EYE, (X + 1, Y - 2, 3, 3))
-        pygame.draw.rect(c, DARK, (X - 4, Y - 1, 1, 2))
-        pygame.draw.rect(c, DARK, (X + 3, Y - 1, 1, 2))
-        pygame.draw.polygon(c, B2, [(X - 1, Y + 2), (X + 1, Y + 2), (X, Y + 4)])
+        pygame.draw.rect(c, OUT, (X - 6, Y - 5, 12, 7), border_radius=3)
+        pygame.draw.rect(c, B, (X - 5, Y - 4, 10, 5), border_radius=2)
+        pygame.draw.rect(c, EYE, (X - 4, Y - 2, 2, 3), border_radius=1)
+        pygame.draw.rect(c, EYE, (X + 2, Y - 2, 2, 3), border_radius=1)
+        pygame.draw.rect(c, DARK, (X - 4, Y - 1, 1, 1))
+        pygame.draw.rect(c, DARK, (X + 3, Y - 1, 1, 1))
+        pygame.draw.rect(c, (250, 190, 210), (X - 1, Y + 2, 2, 1))
         for s_ in (-1, 1):
-            pygame.draw.line(c, (210, 235, 255), (X + s_ * 5, Y + 1), (X + s_ * 9, Y - 1), 1)
-            pygame.draw.line(c, (210, 235, 255), (X + s_ * 5, Y + 2), (X + s_ * 9, Y + 3), 1)
+            pygame.draw.line(c, (210, 235, 255), (X + s_ * 4, Y + 2), (X + s_ * 7, Y + 1), 1)
 
     def draw_companions(self, c, cx, cy):
         for p in self.players:
