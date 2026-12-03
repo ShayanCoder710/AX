@@ -532,6 +532,8 @@ ALLY_TYPES = {
                    fire="melee", cd=46, dmg=14, spd=4.2, ranged=False),
     "mech": dict(name="WARDEN MECH", col=(190, 195, 215), glow=(150, 175, 230), accent=(255, 200, 120),
                  fire="pierce", cd=24, dmg=12, spd=3.4, ranged=True),
+    "knight": dict(name="KNIGHT", col=(150, 164, 196), glow=(140, 175, 235), accent=(255, 208, 120),
+                   fire="melee", cd=34, dmg=18, spd=3.6, ranged=False),
     "frost": dict(name="FROST WYRM", col=(175, 230, 255), glow=(150, 220, 255), accent=(230, 250, 255),
                   fire="frost", cd=20, dmg=9, spd=3.8, ranged=True),
 }
@@ -543,7 +545,7 @@ FIRE_STYLES = {
     "frost": dict(col=(180, 235, 255), kind="frost", w=3, sp=5.0),
 }
 THEME_ALLY = {
-    "INFERNO": "angel", "MOLTEN ABYSS": "angel", "ASHEN REACH": "devil",
+    "INFERNO": "angel", "MOLTEN ABYSS": "angel", "ASHEN REACH": "knight",
     "CELESTIAL GARDEN": "devil", "GOLDEN SANCTUM": "angel",
     "GLACIER WASTE": "frost", "FROZEN CORE": "frost", "GLASS CAVERN": "frost", "SUNDERED TIDE": "frost",
     "CRYPT": "wisp", "VOID SPIRE": "wisp", "NEON DOME": "mech",
@@ -7352,6 +7354,23 @@ class Game:
             pygame.draw.rect(c, acc, (X + 1, Y - 2, 2, 2))
             line_o(c, acc, (X + 4, Y + 5), (X + 10, Y + 3), 1)
             pygame.draw.polygon(c, acc, [(X + 10, Y + 1), (X + 13, Y + 3), (X + 10, Y + 5), (X + 9, Y + 3)])
+        elif typ == "knight":
+            rect_o(c, (74, 82, 106), X - 4, Y + 5, 4, 4)
+            rect_o(c, (74, 82, 106), X + 1, Y + 5, 4, 4)
+            pygame.draw.ellipse(c, OUT, (X - 12, Y - 4, 9, 11))
+            pygame.draw.ellipse(c, (108, 126, 164), (X - 11, Y - 3, 7, 9))
+            pygame.draw.ellipse(c, acc, (X - 9, Y + 0, 3, 3))
+            pygame.draw.rect(c, OUT, (X - 5, Y - 5, 11, 10), border_radius=2)
+            pygame.draw.rect(c, (150, 164, 196), (X - 4, Y - 4, 9, 8), border_radius=1)
+            pygame.draw.rect(c, acc, (X - 2, Y - 2, 2, 5))
+            pygame.draw.rect(c, OUT, (X - 4, Y - 11, 9, 7), border_radius=2)
+            pygame.draw.rect(c, (178, 190, 218), (X - 3, Y - 10, 7, 5), border_radius=1)
+            pygame.draw.rect(c, (30, 36, 54), (X - 3, Y - 9, 6, 2))
+            pygame.draw.polygon(c, acc, [(X, Y - 11), (X + 1, Y - 14), (X + 2, Y - 11)])
+            pygame.draw.line(c, (80, 86, 104), (X + 4, Y + 2), (X + 13, Y - 7 - wup), 2)
+            pygame.draw.line(c, (240, 244, 254), (X + 5, Y - 1 - wup), (X + 12, Y - 6 - wup), 1)
+            pygame.draw.rect(c, acc, (X + 3, Y + 1, 3, 3))
+            glow(c, X + 13, Y - 7 - wup, 3, gl, 55)
         elif typ == "wisp":
             pygame.draw.polygon(c, OUT, [(X, Y - 8), (X + 7, Y + 1), (X, Y + 9), (X - 7, Y + 1)])
             pygame.draw.polygon(c, (150, 240, 255), [(X, Y - 7), (X + 6, Y + 1), (X, Y + 8), (X - 6, Y + 1)])
