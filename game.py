@@ -505,17 +505,17 @@ PET_MAX_FIGHTS = 6
 
 ALLY_TYPES = {
     "angel": dict(name="ANGEL", col=(255, 245, 205), glow=(255, 235, 150), accent=(255, 210, 110),
-                  fire="holy", cd=18, dmg=11, spd=4.4, ranged=True),
+                  fire="holy", cd=18, dmg=9, spd=4.4, ranged=True),
     "devil": dict(name="DEVIL", col=(150, 40, 34), glow=(255, 90, 60), accent=(255, 140, 60),
-                  fire="hell", cd=30, dmg=24, spd=3.0, ranged=True),
+                  fire="hell", cd=30, dmg=19, spd=3.0, ranged=True),
     "wisp": dict(name="WISP", col=(150, 240, 255), glow=(120, 230, 255), accent=(220, 255, 255),
-                 fire="bolt", cd=12, dmg=5, spd=5.0, ranged=True),
+                 fire="bolt", cd=12, dmg=4, spd=5.0, ranged=True),
     "sprout": dict(name="SPROUT", col=(110, 215, 120), glow=(100, 210, 110), accent=(180, 255, 160),
-                   fire="melee", cd=46, dmg=18, spd=4.2, ranged=False),
+                   fire="melee", cd=46, dmg=14, spd=4.2, ranged=False),
     "mech": dict(name="WARDEN MECH", col=(190, 195, 215), glow=(150, 175, 230), accent=(255, 200, 120),
-                 fire="pierce", cd=24, dmg=15, spd=3.4, ranged=True),
+                 fire="pierce", cd=24, dmg=12, spd=3.4, ranged=True),
     "frost": dict(name="FROST WYRM", col=(175, 230, 255), glow=(150, 220, 255), accent=(230, 250, 255),
-                  fire="frost", cd=20, dmg=12, spd=3.8, ranged=True),
+                  fire="frost", cd=20, dmg=9, spd=3.8, ranged=True),
 }
 FIRE_STYLES = {
     "holy": dict(col=(255, 240, 170), kind="nova", w=5, sp=4.6),
@@ -6615,7 +6615,7 @@ class Game:
                         pt["x"] += math.cos(ta) * 4.6
                         pt["y"] += math.sin(ta) * 4.6
                         if pt["pounce"] == 0 and math.hypot(tgt.x - pt["x"], tgt.y - pt["y"]) < tgt.rad + 12:
-                            tgt.hurt(self, 34 * p.dmg_mult * pt.get("pow", 1.0), ta, 3.0, 22)
+                            tgt.hurt(self, 17 * p.dmg_mult * pt.get("pow", 1.0), ta, 3.0, 22)
                             self.burst(tgt.x, tgt.y, (150, 210, 255), 10, 1.6, 20, 2, 0)
                             pt["pounce_cd"] = 74
                             pt["pounces"] = pt.get("pounces", 0) + 1
