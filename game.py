@@ -4659,8 +4659,10 @@ class Game:
     # ---- floor generation
     def gen_floor(self):
         fn = self.floor
-        if fn <= 2:
+        if fn in (11, 12):
             th_i = 13
+        elif fn <= 2:
+            th_i = 8
         elif fn <= 4:
             th_i = 15
         elif fn <= 6:
