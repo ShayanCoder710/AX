@@ -498,7 +498,7 @@ RELICS = [
     dict(name="ARC REACTOR", desc="+shield & energy regen", col=(200, 140, 255), fx="regen"),
 ]
 
-MOUNT = dict(name="HOVER TANK", cd=22, dmg=34, spd=3.4, max_hp=220, wear=0.34)
+MOUNT = dict(name="HOVER TANK", cd=22, dmg=34, spd=3.4, max_hp=720, wear=0.24)
 
 ALLY_MAX_FIGHTS = 4
 PET_MAX_FIGHTS = 6
@@ -4752,10 +4752,9 @@ class Game:
                 if q.mounted:
                     q.mounted["boarded"] = False
                     q.mounted["rider"] = None
-                    q.mounted["x"], q.mounted["y"] = q.mounted.get("home_x", q.mounted["x"]), q.mounted.get("home_y", q.mounted["y"])
                 q.mounted = None
                 if q.pet:
-                    q.pet["x"], q.pet["y"] = q.x, q.y + 14
+                    q.pet["x"], q.pet["y"] = q.x, q.y + 22
         self.fx = []
         self.dialog = None
         r._flow_key = None
@@ -6550,7 +6549,8 @@ class Game:
         if m is not None and p.mounted is m:
             m["boarded"] = False
             m["rider"] = None
-            m["x"], m["y"] = m.get("home_x", m["x"]), m.get("home_y", m["y"])
+            m["x"] = clamp(m["x"], 24, RPW - 24)
+            m["y"] = clamp(m["y"], 24, RPH - 24)
             p.mounted = None
             p.kx, p.ky = 0, -1.6
             self.float_text(p.x, p.y - 18, "DISMOUNT", (200, 200, 230))
@@ -6620,10 +6620,18 @@ class Game:
                             pt["pounce_cd"] = 74
                             pt["pounces"] = pt.get("pounces", 0) + 1
                 else:
-                    spd = 2.6 if d > 60 else (2.0 if d > 20 else 1.4)
-                    if d > 0.1:
-                        pt["x"] += dx / d * spd
-                        pt["y"] += dy / d * spd
+                    pdx, pdy = pt["x"] - p.x, pt["y"] - p.y
+                    pd = math.hypot(pdx, pdy)
+                    if pd < 3:
+                        otx, oty = p.x, p.y + 22
+                    else:
+                        otx, oty = p.x + pdx / pd * 22, p.y + pdy / pd * 22
+                    adx, ady = otx - pt["x"], oty - pt["y"]
+                    ad = math.hypot(adx, ady)
+                    if ad > 0.5:
+                        spd = 2.4 if ad > 48 else (1.7 if ad > 12 else 0.8)
+                        pt["x"] += adx / ad * spd
+                        pt["y"] += ady / ad * spd
                     if pt.get("pounce_cd", 0) > 0:
                         pt["pounce_cd"] -= 1
                     if tgt and td < 170 and pt.get("pounce_cd", 0) <= 0:
@@ -6644,23 +6652,31 @@ class Game:
             dd = math.hypot(e.x - a["x"], e.y - a["y"])
             if dd < td:
                 td, tgt = dd, e
-        if a["ranged"]:
-            dx, dy = a["home_x"] - a["x"], a["home_y"] - a["y"]
-            dd2 = math.hypot(dx, dy)
-            if dd2 > 5:
-                a["x"] += dx / dd2 * a["spd"]
-                a["y"] += dy / dd2 * a["spd"]
-        else:
-            if tgt:
+        if a.get("wander_t") is None:
+            a["wander_t"] = 0
+            a["wander_x"], a["wander_y"] = a["home_x"], a["home_y"]
+        if tgt:
+            if a["ranged"]:
+                if math.hypot(tgt.x - a["x"], tgt.y - a["y"]) > 150:
+                    ma = math.atan2(tgt.y - a["y"], tgt.x - a["x"])
+                    a["x"] += math.cos(ma) * a["spd"] * 0.5
+                    a["y"] += math.sin(ma) * a["spd"] * 0.5
+            else:
                 ma = math.atan2(tgt.y - a["y"], tgt.x - a["x"])
                 a["x"] += math.cos(ma) * a["spd"]
                 a["y"] += math.sin(ma) * a["spd"]
-            else:
-                dx, dy = a["home_x"] - a["x"], a["home_y"] - a["y"]
-                dd2 = math.hypot(dx, dy)
-                if dd2 > 5:
-                    a["x"] += dx / dd2 * a["spd"] * 0.5
-                    a["y"] += dy / dd2 * a["spd"] * 0.5
+        else:
+            a["wander_t"] -= 1
+            dx, dy = a["wander_x"] - a["x"], a["wander_y"] - a["y"]
+            dw = math.hypot(dx, dy)
+            if dw < 6 or a["wander_t"] <= 0:
+                a["wander_x"] = random.uniform(50, max(51, RPW - 50))
+                a["wander_y"] = random.uniform(50, max(51, RPH - 50))
+                a["wander_t"] = random.randint(100, 260)
+            if dw > 1:
+                sp = a["spd"] * (0.55 if a["ranged"] else 0.8)
+                a["x"] += dx / dw * sp
+                a["y"] += dy / dw * sp
         if a["cd"] > 0:
             a["cd"] -= 1
         if tgt and td < 240:
@@ -8278,7 +8294,16 @@ def main():
                 window.fill((8, 8, 16))
             window.blit(frame, ((ww - size[0]) // 2, (wh - size[1]) // 2))
         else:
-            window.blit(pygame.transform.smoothscale(screen, (max(1, ww), max(1, wh))), (0, 0))
+            fit = min(ww / SW, wh / SH)
+            fw, fh = max(1, int(SW * fit)), max(1, int(SH * fit))
+            frame = pygame.transform.smoothscale(screen, (fw, fh))
+            if ww > fw or wh > fh:
+                bg = pygame.transform.smoothscale(frame, (max(2, ww // 4), max(2, wh // 4)))
+                bg = pygame.transform.gaussian_blur(bg, max(2, ww // 240))
+                window.blit(pygame.transform.smoothscale(bg, (ww, wh)), (0, 0))
+            else:
+                window.fill((8, 8, 16))
+            window.blit(frame, ((ww - fw) // 2, (wh - fh) // 2))
         pygame.display.flip()
         clock.tick(FPS)
 
