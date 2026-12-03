@@ -2024,7 +2024,7 @@ class Player:
                 g.summon_ally()
         else:
             if self.pet:
-                self.pet["pow"] = self.pet.get("pow", 1.0) + 0.4
+                self.pet["pow"] = self.pet.get("pow", 1.0) + 0.2
                 g.float_text(self.x, self.y - 22, "KITTEN FEROUS!", (96, 165, 250))
                 return
             self.pet = g._make_pet(self.x, self.y + 14)
@@ -6615,7 +6615,7 @@ class Game:
                         pt["x"] += math.cos(ta) * 4.6
                         pt["y"] += math.sin(ta) * 4.6
                         if pt["pounce"] == 0 and math.hypot(tgt.x - pt["x"], tgt.y - pt["y"]) < tgt.rad + 12:
-                            tgt.hurt(self, 17 * p.dmg_mult * pt.get("pow", 1.0), ta, 3.0, 22)
+                            tgt.hurt(self, 8.5 * p.dmg_mult * pt.get("pow", 1.0), ta, 3.0, 22)
                             self.burst(tgt.x, tgt.y, (150, 210, 255), 10, 1.6, 20, 2, 0)
                             pt["pounce_cd"] = 74
                             pt["pounces"] = pt.get("pounces", 0) + 1
