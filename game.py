@@ -498,7 +498,7 @@ RELICS = [
     dict(name="ARC REACTOR", desc="+shield & energy regen", col=(200, 140, 255), fx="regen"),
 ]
 
-MOUNT = dict(name="HOVER TANK", cd=22, dmg=34, spd=3.4, max_hp=720, wear=0.24)
+MOUNT = dict(name="HOVER TANK", cd=22, dmg=34, spd=2.89, max_hp=720, wear=0.24)
 
 ALLY_MAX_FIGHTS = 4
 PET_MAX_FIGHTS = 6
@@ -2458,6 +2458,27 @@ def biome_of(f):
         return "inferno"
     return None
 
+FLOOR_MODS = [
+    dict(name="QUIET STRETCH", note="A breath before the storm", d=0.85, h=0.85, s=1.0, budget=0.8,
+         pool=[("grunt", 2), ("gunner", 2)], reward="heal"),
+    dict(name="SWARM SURGE", note="The floor writhes with swarms", d=0.9, h=0.9, s=1.25, budget=1.35,
+         pool=[("swarmer", 4), ("stinger", 3)], reward="coins"),
+    dict(name="IRON GATES", note="Armored heavies, slow and brutal", d=1.25, h=1.7, s=0.85, budget=1.0,
+         pool=[("golem", 3), ("aegis", 2), ("brute", 2)], reward="relic"),
+    dict(name="EMBER GROUND", note="The floor burns, fast and mean", d=1.2, h=0.95, s=1.2, budget=1.1,
+         pool=[("bomber", 3), ("spitter", 2), ("stalker", 2)], reward="coins"),
+    dict(name="RECKLESS RUSH", note="Everything hunts you, fast", d=1.4, h=1.0, s=1.35, budget=1.15,
+         pool=[("stalker", 3), ("boomer", 3)], reward="power"),
+    dict(name="ELITE HUNT", note="Elites in packs, huge payouts", d=1.5, h=1.3, s=1.1, budget=1.25,
+         pool=[("warden", 2), ("gargoyle", 2)], reward="coins"),
+    dict(name="GIFT GARDEN", note="Easy pickings, bonus awaits", d=0.8, h=0.85, s=1.0, budget=0.8,
+         pool=[("grunt", 2), ("mender", 2)], reward="relic"),
+    dict(name="THE GAUNTLET", note="No mercy, endless brutes", d=1.55, h=1.5, s=1.2, budget=1.3,
+         pool=[("brute", 3), ("warden", 2), ("hex", 1)], reward="power"),
+]
+def floor_mod(f):
+    return FLOOR_MODS[(f - 1) % len(FLOOR_MODS)]
+
 BOSS_BIOME = {"desert": 7, "celestial": 8, "inferno": 9}
 THEME_BOSS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 0, 1, 2, 3]
 CYCLE_THEMES = [6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 16]
@@ -2521,10 +2542,11 @@ class Enemy:
         self.touch = d["touch"]
         self.val = d["val"]
         self.elite = elite
-        hs = 1 + 0.4 * (floor - 1)
+        mod = floor_mod(floor)
+        hs = (1 + 0.5 * (floor - 1)) * mod["h"]
         self.hp = self.max_hp = d["hp"] * hs * (1.8 if elite else 1.0)
-        self.speed = d["spd"] * (1 + 0.03 * (floor - 1)) * (1.15 if elite else 1.0)
-        self.dscale = 1 + 0.15 * (floor - 1)
+        self.speed = d["spd"] * (1 + 0.05 * (floor - 1)) * mod["s"] * (1.15 if elite else 1.0)
+        self.dscale = (1 + 0.25 * (floor - 1)) * mod["d"]
         self.cdscale = 0.8 if elite else 1.0
         self.floor = floor
         self.mini = mini
@@ -2547,8 +2569,8 @@ class Enemy:
             self.bink = random.randint(50, 95)
             hpf = b["hp"] * (0.55 if mini else 1.0)
             self.hp = self.max_hp = d["hp"] * hs * hpf
-            self.speed = b["spd"] * (1 + 0.03 * (floor - 1)) * (1.15 if mini else 1.0)
-            self.dscale = (1 + 0.15 * (floor - 1)) * (0.85 if mini else 1.0)
+            self.speed = b["spd"] * (1 + 0.05 * (floor - 1)) * mod["s"] * (1.15 if mini else 1.0)
+            self.dscale = (1 + 0.25 * (floor - 1)) * mod["d"] * (0.85 if mini else 1.0)
             self.touch = 10 if mini else d["touch"]
             self.rad = int(d["rad"] * 0.8) if mini else d["rad"]
             self.hw = self.hh = int(d["hw"] * 0.8) if mini else d["hw"]
@@ -4804,7 +4826,10 @@ class Game:
             else:
                 self.show_banner("ROOM LOCKED")
         elif newly and first and self.floor >= 1:
-            self.show_banner("FLOOR %d - %s" % (self.floor, self.theme["name"]))
+            fm = floor_mod(self.floor)
+            self.show_banner("FLOOR %d · %s" % (self.floor, fm["name"]))
+            self.toast_txt = fm["note"]
+            self.toast_t = 150
         elif newly and r.kind == "hub":
             self.show_banner("THE CROSSROADS - ALL PATHS MEET HERE")
         elif newly and r.kind == "treasure":
@@ -5122,7 +5147,9 @@ class Game:
                 pool += [("shocker", 2), ("stinger", 2)]
             if f >= 14:
                 pool += [("golem", 2), ("shocker", 1)]
-        budget = 6 + f * 3 + idx * 1.8 + random.randint(0, 2)
+        mod = floor_mod(f)
+        pool = pool + list(mod["pool"])
+        budget = (6 + f * 3 + idx * 1.8 + random.randint(0, 2)) * mod.get("budget", 1.0)
         kinds = []
         guard = 0
         while budget > 0.9 and len(kinds) < 16 and guard < 80:
@@ -5285,13 +5312,31 @@ class Game:
         self.after_choose = "none"
 
     def _advance_next_floor(self):
+        cleared = floor_mod(self.floor)
+        rw = cleared.get("reward")
         self.floor += 1
         for q in self.players:
             if q is not None:
                 q.hp = min(q.max_hp, q.hp + q.max_hp * 0.3)
                 q.shield = q.max_shield
+        p = self.local_player()
+        bonus = 250 + 90 * self.floor
+        if rw == "relic":
+            p.max_hp += 12
+            p.hp = p.max_hp
+            bonus += 150
+        elif rw == "power":
+            p.dmg_mult += 0.15
+            bonus += 100
+        elif rw == "coins":
+            bonus += 400
+        else:
+            p.hp = p.max_hp
         self.floor_seed = random.randrange(1 << 30)
         self.gen_floor()
+        self.score += bonus
+        self.show_banner("FLOOR %d CLEARED · %s + %d" % (self.floor - 1, (rw or "BONUS").upper(), bonus))
+        self.burst(CX * T + 8, CY * T + 8, (255, 220, 120), 26, 3.2, 42, 2, -0.01)
         if self.mode == "solo":
             self.save_game(auto=True)
         self.state = "play"
