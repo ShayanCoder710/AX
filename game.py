@@ -7230,18 +7230,22 @@ class Game:
             return
         Y += 0 if m["boarded"] else int(2 * math.sin(self.t * 0.15))
         gl = 150 if m["boarded"] else 80
-        shadow(c, X, Y + 9, 1.4)
-        glow(c, X, Y + 7, 16, (120, 200, 255), gl)
-        pygame.draw.ellipse(c, (50, 80, 120), (X - 12, Y + 5, 24, 5))
+        shadow(c, X, Y + 8, 1.5)
+        glow(c, X, Y + 6, 18, (90, 190, 255), gl + 30)
+        pygame.draw.ellipse(c, (48, 78, 118), (X - 13, Y + 4, 26, 5))
         for s_ in (-1, 1):
-            rect_o(c, (80, 85, 105), X + s_ * 10 - 2, Y - 3, 4, 9)
-            glow(c, X + s_ * 11, Y + 5, 3, (150, 225, 255), gl)
-        pygame.draw.rect(c, OUT, (X - 12, Y - 5, 24, 12), border_radius=4)
-        pygame.draw.rect(c, (160, 170, 190), (X - 11, Y - 4, 22, 10), border_radius=4)
-        pygame.draw.rect(c, (95, 100, 120), (X - 11, Y + 3, 22, 4), border_radius=2)
-        circ_o(c, (110, 200, 245), X, Y - 2, 5)
-        pygame.draw.rect(c, (200, 245, 255), (X - 3, Y - 5, 6, 3))
-        circ_o(c, (255, 220, 120), X + 8, Y - 1, 2)
+            pygame.draw.rect(c, OUT, (X + s_ * 12 - 3, Y - 4, 6, 10), border_radius=2)
+            pygame.draw.rect(c, (118, 128, 152), (X + s_ * 12 - 2, Y - 3, 4, 8), border_radius=2)
+            glow(c, X + s_ * 12, Y + 5, 3, (150, 225, 255), gl + 20)
+        pygame.draw.rect(c, OUT, (X - 11, Y - 6, 22, 13), border_radius=5)
+        pygame.draw.rect(c, (150, 160, 185), (X - 10, Y - 5, 20, 11), border_radius=4)
+        pygame.draw.rect(c, (110, 120, 148), (X - 8, Y - 4, 16, 6), border_radius=3)
+        pygame.draw.rect(c, (70, 74, 94), (X - 2, Y + 4, 4, 5), border_radius=1)
+        glow(c, X, Y + 8, 2, (255, 180, 90), gl)
+        circ_o(c, (140, 210, 255), X, Y - 1, 4)
+        pygame.draw.rect(c, (210, 245, 255), (X - 2, Y - 3, 4, 4), border_radius=2)
+        for s_ in (-1, 1):
+            pygame.draw.rect(c, (255, 220, 120), (X + s_ * 6, Y - 2, 2, 2))
         mh = m.get("hp", MOUNT["max_hp"])
         pw = max(1, int(22 * clamp(mh / MOUNT["max_hp"], 0, 1)))
         pygame.draw.rect(c, (28, 30, 44), (X - 12, Y - 16, 24, 3), border_radius=1)
@@ -7254,9 +7258,14 @@ class Game:
 
     def _draw_pet_sprite(self, c, X, Y, pt):
         t = pt.get("anim", 0)
-        mv = ((t // 5) % 2) if pt.get("moving") else 0
-        wag = int(2 * math.sin(t * 0.35)) if pt.get("moving") else 0
         pounce = pt.get("pounce", 0) > 0
+        mv = ((t // 5) % 2) if pt.get("moving") else 0
+        if pt.get("moving"):
+            wag = int(2 * math.sin(t * 0.35))
+        else:
+            wag = int(round(math.sin(t * 0.12)))
+            if not pounce:
+                Y += int(round(math.sin(t * 0.09)))
         B, B2, DARK, EYE = (64, 100, 158), (120, 185, 255), (30, 48, 88), (245, 250, 255)
         glow(c, X, Y - 1, 12, (96, 165, 255), 85)
         shadow(c, X, Y + 8, 1.0 if not pounce else 0.55)
