@@ -498,7 +498,7 @@ RELICS = [
     dict(name="ARC REACTOR", desc="+shield & energy regen", col=(200, 140, 255), fx="regen"),
 ]
 
-MOUNT = dict(name="HOVER TANK", cd=22, dmg=34, spd=2.89, max_hp=720, wear=0.24)
+MOUNT = dict(name="HOVER TANK", cd=22, dmg=34, spd=2.6, max_hp=720, wear=0.24)
 
 ALLY_MAX_FIGHTS = 4
 PET_MAX_FIGHTS = 6
