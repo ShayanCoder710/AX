@@ -8285,25 +8285,13 @@ def main():
             sc = max(1, int(min(ww / SW, wh / SH)))
             size = (SW * sc, SH * sc)
             frame = screen if size == (SW, SH) else pygame.transform.scale(screen, size)
-            if ww > size[0] or wh > size[1]:
-                bg = pygame.transform.smoothscale(frame, (max(2, ww // 4), max(2, wh // 4)))
-                bg = pygame.transform.gaussian_blur(bg, max(2, ww // 240))
-                bg = pygame.transform.smoothscale(bg, (ww, wh))
-                window.blit(bg, (0, 0))
-            else:
-                window.fill((8, 8, 16))
+            window.fill((8, 8, 16))
             window.blit(frame, ((ww - size[0]) // 2, (wh - size[1]) // 2))
         else:
+            window.fill((8, 8, 16))
             fit = min(ww / SW, wh / SH)
             fw, fh = max(1, int(SW * fit)), max(1, int(SH * fit))
-            frame = pygame.transform.smoothscale(screen, (fw, fh))
-            if ww > fw or wh > fh:
-                bg = pygame.transform.smoothscale(frame, (max(2, ww // 4), max(2, wh // 4)))
-                bg = pygame.transform.gaussian_blur(bg, max(2, ww // 240))
-                window.blit(pygame.transform.smoothscale(bg, (ww, wh)), (0, 0))
-            else:
-                window.fill((8, 8, 16))
-            window.blit(frame, ((ww - fw) // 2, (wh - fh) // 2))
+            window.blit(pygame.transform.smoothscale(screen, (fw, fh)), ((ww - fw) // 2, (wh - fh) // 2))
         pygame.display.flip()
         clock.tick(FPS)
 
