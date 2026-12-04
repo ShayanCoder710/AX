@@ -4607,6 +4607,7 @@ class Game:
         self.t = 0
         self.hi = 0
         self.pressed = set()
+        self.focused = False
         try:
             with open(HI_FILE) as fh:
                 self.hi = int(fh.read().strip())
@@ -6017,8 +6018,6 @@ class Game:
             self.combo_t -= 1
             if self.combo_t == 0:
                 self.combo = 0
-        if self.mode == "client":
-            return
         if self.training:
             self._train_tick()
         if self.state != "play":
@@ -7359,6 +7358,14 @@ class Game:
             self.fade_surf.set_alpha(int(255 * self.fade / 14))
             screen.blit(self.fade_surf, (0, 0))
         self.draw_ui(screen)
+        if self.state == "play" and not self.focused:
+            fs = pygame.Surface((SW, SH), pygame.SRCALPHA)
+            fs.fill((0, 0, 0, 110))
+            screen.blit(fs, (0, 0))
+            pygame.draw.rect(screen, (40, 20, 30), (SW // 2 - 430, SH // 2 - 90, 860, 150), border_radius=14)
+            pygame.draw.rect(screen, (255, 90, 90), (SW // 2 - 430, SH // 2 - 90, 860, 150), 3, border_radius=14)
+            text(screen, "KEYS NOT RESPONDING — window not focused", 40, SW // 2, SH // 2 - 34, (255, 110, 110), center=True)
+            text(screen, "click the game window (or press F11 for fullscreen), then WASD / arrows will work", 26, SW // 2, SH // 2 + 24, (235, 235, 245), center=True)
         if self.state == "pause":
             self._pause_panel()
         elif self.state == "shop":
@@ -7573,6 +7580,7 @@ def main():
     init_sounds()
     apply_volume()
     g = Game()
+    pygame.key.set_repeat(200, 80)
     int_scale, win_size = False, (SW, SH)
     while True:
         for ev in pygame.event.get():
@@ -7592,6 +7600,7 @@ def main():
                 int_scale = not int_scale
                 continue
             g.event(ev)
+        g.focused = bool(pygame.display.get_focused())
         kp = pygame.key.get_pressed()
         ks = KState(set(g.pressed) | {k for k in NET_KEYS if kp[k]})
         g.update(ks)
