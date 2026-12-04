@@ -6839,8 +6839,10 @@ class Game:
                     a["y"] += math.sin(ma) * a["spd"] * 0.5
             else:
                 ma = math.atan2(tgt.y - a["y"], tgt.x - a["x"])
-                a["x"] += math.cos(ma) * a["spd"]
-                a["y"] += math.sin(ma) * a["spd"]
+                dd2 = math.hypot(tgt.x - a["x"], tgt.y - a["y"])
+                boost = 1.6 if dd2 > 90 else (1.25 if dd2 > 45 else 1.0)
+                a["x"] += math.cos(ma) * a["spd"] * boost
+                a["y"] += math.sin(ma) * a["spd"] * boost
         else:
             fdx, fdy = p_.x - a["x"], p_.y - a["y"]
             fd = math.hypot(fdx, fdy)
@@ -7487,35 +7489,59 @@ class Game:
             line_o(c, acc, (X + 4, Y + 5), (X + 10, Y + 3), 1)
             pygame.draw.polygon(c, acc, [(X + 10, Y + 1), (X + 13, Y + 3), (X + 10, Y + 5), (X + 9, Y + 3)])
         elif typ == "knight":
-            mv = 1 if a.get("moving") else 0
-            sw = 1 if a.get("swing", 0) > 0 else 0
+            t = a["anim"]
+            moving = 1 if a.get("moving") else 0
+            swing = a.get("swing", 0)
             fx = 1 if math.cos(a.get("aim", 0)) >= 0 else -1
-            ks = pygame.Surface((30, 28), pygame.SRCALPHA)
-            lx, ly = 15, 14
-            pygame.draw.rect(ks, (74, 82, 106), (lx - 4, ly + 5 - mv, 4, 4), border_radius=1)
-            pygame.draw.rect(ks, (74, 82, 106), (lx + 1, ly + 5 - (1 - mv), 4, 4), border_radius=1)
-            pygame.draw.ellipse(ks, OUT, (lx - 12, ly - 4, 9, 11))
-            pygame.draw.ellipse(ks, (108, 126, 164), (lx - 11, ly - 3, 7, 9))
-            pygame.draw.ellipse(ks, acc, (lx - 9, ly + 0, 3, 3))
-            pygame.draw.rect(ks, OUT, (lx - 5, ly - 5, 11, 10), border_radius=2)
-            pygame.draw.rect(ks, (150, 164, 196), (lx - 4, ly - 4, 9, 8), border_radius=1)
-            pygame.draw.rect(ks, acc, (lx - 2, ly - 2, 2, 5))
-            pygame.draw.rect(ks, OUT, (lx - 4, ly - 11, 9, 7), border_radius=2)
-            pygame.draw.rect(ks, (178, 190, 218), (lx - 3, ly - 10, 7, 5), border_radius=1)
-            pygame.draw.rect(ks, (30, 36, 54), (lx - 3, ly - 9, 6, 2))
-            pygame.draw.polygon(ks, acc, [(lx, ly - 11), (lx + 1, ly - 14), (lx + 2, ly - 11)])
-            pygame.draw.rect(ks, acc, (lx + 3, ly + 1, 3, 3))
+            wp = (t // 4) % 4
+            stride = math.sin(wp * math.pi / 2)
+            bob = -int(abs(stride)) if moving else 0
+            lean = fx * (1 if (moving or swing > 4) else 0)
+            breathe = int(round(math.sin(t * 0.11) * 1.1)) if not moving else 0
+            sway = int(round(math.sin(t * 0.07) * 1.2)) if swing <= 0 else 0
+            Y += int(math.sin(t * 0.12)) + bob + breathe
+            shadow(c, X, Y + 9, 1.1)
+            glow(c, X, Y + 1, 9, gl, 55)
+            ks = pygame.Surface((30, 30), pygame.SRCALPHA)
+            lx, ly = 15, 15
+            fl = int(stride * 2) if moving else 0
+            bl = -int(stride * 2) if moving else 0
+            pygame.draw.rect(ks, (60, 66, 90), (lx - 4 + lean, ly + 6 + bl, 4, 5), border_radius=1)
+            pygame.draw.rect(ks, (60, 66, 90), (lx + 1 + lean, ly + 6 + fl, 4, 5), border_radius=1)
+            pygame.draw.ellipse(ks, OUT, (lx - 12 + lean, ly - 4, 9, 11))
+            pygame.draw.ellipse(ks, (108, 126, 164), (lx - 11 + lean, ly - 3, 7, 9))
+            pygame.draw.ellipse(ks, acc, (lx - 9 + lean, ly, 3, 3))
+            pygame.draw.rect(ks, OUT, (lx - 5 + lean, ly - 5, 11, 11), border_radius=2)
+            pygame.draw.rect(ks, (150, 164, 196), (lx - 4 + lean, ly - 4, 9, 9), border_radius=1)
+            pygame.draw.rect(ks, acc, (lx - 2 + lean, ly - 2, 2, 5))
+            hy = ly - 11 + breathe
+            pygame.draw.rect(ks, OUT, (lx - 4 + lean, hy, 9, 7), border_radius=2)
+            pygame.draw.rect(ks, (178, 190, 218), (lx - 3 + lean, hy + 1, 7, 5), border_radius=1)
+            pygame.draw.rect(ks, (30, 36, 54), (lx - 3 + lean, hy + 2, 6, 2))
+            pygame.draw.polygon(ks, acc, [(lx + lean, hy), (lx + 1 + lean, hy - 3), (lx + 2 + lean, hy)])
+            pygame.draw.rect(ks, acc, (lx + 3 + lean, ly - 1, 3, 3))
             if fx < 0:
                 ks = pygame.transform.flip(ks, True, False)
-            c.blit(ks, (X - 15, Y - 14))
-            if sw:
-                pygame.draw.line(c, (90, 96, 114), (X + 4 * fx, Y + 2), (X + 17 * fx, Y + 1), 2)
-                pygame.draw.line(c, (255, 255, 240), (X + 6 * fx, Y + 1), (X + 16 * fx, Y + 1), 1)
-                glow(c, X + 17 * fx, Y + 1, 5, gl, 130)
+            c.blit(ks, (X - 15, Y - 15))
+            hx, hy2 = X + 5 * fx, Y + 1
+            rest_tip = (X + 12 * fx + sway, Y - 7 - breathe)
+            lunge_tip = (X + 21 * fx, Y + 1)
+            back_tip = (X - 8 * fx, Y - 10)
+
+            def lerp2(A, B, f):
+                return (A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f)
+
+            if swing > 8:
+                s_tip = lerp2(rest_tip, back_tip, (swing - 8) / 4.0)
+            elif swing > 4:
+                s_tip = lerp2(back_tip, lunge_tip, (8 - swing) / 4.0)
+            elif swing > 0:
+                s_tip = lerp2(lunge_tip, rest_tip, swing / 4.0)
             else:
-                pygame.draw.line(c, (80, 86, 104), (X + 4 * fx, Y + 2), (X + 13 * fx, Y - 7 - wup), 2)
-                pygame.draw.line(c, (240, 244, 254), (X + 5 * fx, Y - 1 - wup), (X + 12 * fx, Y - 6 - wup), 1)
-                glow(c, X + 13 * fx, Y - 7 - wup, 3, gl, 55)
+                s_tip = rest_tip
+            pygame.draw.line(c, (80, 86, 104), (hx, hy2), (int(s_tip[0]), int(s_tip[1])), 3)
+            pygame.draw.line(c, (240, 244, 254), (hx, hy2), (int(s_tip[0]), int(s_tip[1])), 1)
+            glow(c, int(s_tip[0]), int(s_tip[1]), 5, gl, 140 if swing > 4 else 55)
         elif typ == "wisp":
             pygame.draw.polygon(c, OUT, [(X, Y - 8), (X + 7, Y + 1), (X, Y + 9), (X - 7, Y + 1)])
             pygame.draw.polygon(c, (150, 240, 255), [(X, Y - 7), (X + 6, Y + 1), (X, Y + 8), (X - 6, Y + 1)])
