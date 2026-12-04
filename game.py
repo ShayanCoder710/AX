@@ -533,7 +533,7 @@ ALLY_TYPES = {
     "mech": dict(name="WARDEN MECH", col=(190, 195, 215), glow=(150, 175, 230), accent=(255, 200, 120),
                  fire="pierce", cd=24, dmg=12, spd=3.4, ranged=True),
     "knight": dict(name="KNIGHT", col=(150, 164, 196), glow=(140, 175, 235), accent=(255, 208, 120),
-                   fire="melee", cd=34, dmg=18, spd=3.6, ranged=False),
+                   fire="gun", cd=26, dmg=13, spd=3.4, ranged=True),
     "frost": dict(name="FROST WYRM", col=(175, 230, 255), glow=(150, 220, 255), accent=(230, 250, 255),
                   fire="frost", cd=20, dmg=9, spd=3.8, ranged=True),
 }
@@ -543,6 +543,7 @@ FIRE_STYLES = {
     "bolt": dict(col=(150, 235, 255), kind="bolt", w=2, sp=6.0),
     "pierce": dict(col=(255, 200, 120), kind="rail", w=4, sp=8.0),
     "frost": dict(col=(180, 235, 255), kind="frost", w=3, sp=5.0),
+    "gun": dict(col=(255, 205, 90), kind="bolt", w=3, sp=7.2),
 }
 THEME_ALLY = {
     "INFERNO": "angel", "MOLTEN ABYSS": "angel", "ASHEN REACH": "knight",
@@ -6865,6 +6866,14 @@ class Game:
         a["moving"] = 1 if math.hypot(a["x"] - ox, a["y"] - oy) > 0.4 else 0
         if a["cd"] > 0:
             a["cd"] -= 1
+        if a.get("recoil", 0) > 0:
+            a["recoil"] -= 1
+        tdiff = math.atan2(math.sin(a["aim"] - a.get("turn", a["aim"])), math.cos(a["aim"] - a.get("turn", a["aim"])))
+        tr = 0.36
+        if abs(tdiff) < tr:
+            a["turn"] = a["aim"]
+        else:
+            a["turn"] = a.get("turn", a["aim"]) + math.copysign(tr, tdiff)
         if tgt and td < 240:
             a["aim"] = math.atan2(tgt.y - a["y"], tgt.x - a["x"])
             if a["cd"] <= 0:
@@ -6876,6 +6885,7 @@ class Game:
                     self.fire_bullet(mx_, my_, a["aim"], st["sp"], a["dmg"], "p", st["col"], st["w"], 50, pierce, st["kind"])
                     a["cd"] = a["cd0"]
                     a["shots"] = a.get("shots", 0) + 1
+                    a["recoil"] = 8
                 elif math.hypot(tgt.x - a["x"], tgt.y - a["y"]) < tgt.rad + 14:
                     tgt.hurt(self, a["dmg"], a["aim"], 3.0, 20)
                     self.burst(tgt.x, tgt.y, spec["glow"], 8, 1.6, 18, 2, 0)
@@ -6901,7 +6911,7 @@ class Game:
         return dict(type=key, name=spec["name"], x=x, y=y, home_x=x, home_y=y,
                     hp=160, max_hp=160, aim=0.0, cd=0, anim=0, pounce=0, pounce_cd=0,
                     fights=0, dead=False, fire=spec["fire"], cd0=spec["cd"],
-                    dmg=spec["dmg"], spd=spec["spd"], ranged=spec["ranged"])
+                    dmg=spec["dmg"], spd=spec["spd"], ranged=spec["ranged"], recoil=0, turn=0.0)
 
     def _free_caged_ally(self, a):
         a["caged"] = False
@@ -7491,57 +7501,41 @@ class Game:
         elif typ == "knight":
             t = a["anim"]
             moving = 1 if a.get("moving") else 0
-            swing = a.get("swing", 0)
-            fx = 1 if math.cos(a.get("aim", 0)) >= 0 else -1
+            recoil = a.get("recoil", 0)
+            turn = a.get("turn", a.get("aim", 0))
             wp = (t // 4) % 4
             stride = math.sin(wp * math.pi / 2)
-            bob = -int(abs(stride)) if moving else 0
-            lean = fx * (1 if (moving or swing > 4) else 0)
-            breathe = int(round(math.sin(t * 0.11) * 1.1)) if not moving else 0
-            sway = int(round(math.sin(t * 0.07) * 1.2)) if swing <= 0 else 0
-            Y += int(math.sin(t * 0.12)) + bob + breathe
-            shadow(c, X, Y + 9, 1.1)
-            glow(c, X, Y + 1, 9, gl, 55)
-            ks = pygame.Surface((30, 30), pygame.SRCALPHA)
-            lx, ly = 15, 15
             fl = int(stride * 2) if moving else 0
             bl = -int(stride * 2) if moving else 0
-            pygame.draw.rect(ks, (60, 66, 90), (lx - 4 + lean, ly + 6 + bl, 4, 5), border_radius=1)
-            pygame.draw.rect(ks, (60, 66, 90), (lx + 1 + lean, ly + 6 + fl, 4, 5), border_radius=1)
-            pygame.draw.ellipse(ks, OUT, (lx - 12 + lean, ly - 4, 9, 11))
-            pygame.draw.ellipse(ks, (108, 126, 164), (lx - 11 + lean, ly - 3, 7, 9))
-            pygame.draw.ellipse(ks, acc, (lx - 9 + lean, ly, 3, 3))
-            pygame.draw.rect(ks, OUT, (lx - 5 + lean, ly - 5, 11, 11), border_radius=2)
-            pygame.draw.rect(ks, (150, 164, 196), (lx - 4 + lean, ly - 4, 9, 9), border_radius=1)
-            pygame.draw.rect(ks, acc, (lx - 2 + lean, ly - 2, 2, 5))
-            hy = ly - 11 + breathe
-            pygame.draw.rect(ks, OUT, (lx - 4 + lean, hy, 9, 7), border_radius=2)
-            pygame.draw.rect(ks, (178, 190, 218), (lx - 3 + lean, hy + 1, 7, 5), border_radius=1)
-            pygame.draw.rect(ks, (30, 36, 54), (lx - 3 + lean, hy + 2, 6, 2))
-            pygame.draw.polygon(ks, acc, [(lx + lean, hy), (lx + 1 + lean, hy - 3), (lx + 2 + lean, hy)])
-            pygame.draw.rect(ks, acc, (lx + 3 + lean, ly - 1, 3, 3))
-            if fx < 0:
-                ks = pygame.transform.flip(ks, True, False)
-            c.blit(ks, (X - 15, Y - 15))
-            hx, hy2 = X + 5 * fx, Y + 1
-            rest_tip = (X + 12 * fx + sway, Y - 7 - breathe)
-            lunge_tip = (X + 21 * fx, Y + 1)
-            back_tip = (X - 8 * fx, Y - 10)
-
-            def lerp2(A, B, f):
-                return (A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f)
-
-            if swing > 8:
-                s_tip = lerp2(rest_tip, back_tip, (swing - 8) / 4.0)
-            elif swing > 4:
-                s_tip = lerp2(back_tip, lunge_tip, (8 - swing) / 4.0)
-            elif swing > 0:
-                s_tip = lerp2(lunge_tip, rest_tip, swing / 4.0)
-            else:
-                s_tip = rest_tip
-            pygame.draw.line(c, (80, 86, 104), (hx, hy2), (int(s_tip[0]), int(s_tip[1])), 3)
-            pygame.draw.line(c, (240, 244, 254), (hx, hy2), (int(s_tip[0]), int(s_tip[1])), 1)
-            glow(c, int(s_tip[0]), int(s_tip[1]), 5, gl, 140 if swing > 4 else 55)
+            shadow(c, X, Y + 9, 1.1)
+            glow(c, X, Y + 1, 10, gl, 55)
+            ks = pygame.Surface((44, 44), pygame.SRCALPHA)
+            cs = 22
+            pygame.draw.rect(ks, (58, 64, 88), (cs - 5, cs + 8 + bl, 5, 6), border_radius=1)
+            pygame.draw.rect(ks, (58, 64, 88), (cs, cs + 8 + fl, 5, 6), border_radius=1)
+            pygame.draw.rect(ks, OUT, (cs - 8, cs - 8, 16, 16), border_radius=4)
+            pygame.draw.rect(ks, (150, 164, 196), (cs - 7, cs - 7, 14, 14), border_radius=3)
+            pygame.draw.ellipse(ks, OUT, (cs - 12, cs - 6, 7, 8))
+            pygame.draw.ellipse(ks, (108, 126, 164), (cs - 11, cs - 5, 5, 6))
+            pygame.draw.ellipse(ks, OUT, (cs + 5, cs - 6, 7, 8))
+            pygame.draw.ellipse(ks, (108, 126, 164), (cs + 6, cs - 5, 5, 6))
+            pygame.draw.rect(ks, OUT, (cs - 5, cs - 9, 10, 10), border_radius=3)
+            pygame.draw.rect(ks, (178, 190, 218), (cs - 4, cs - 8, 8, 8), border_radius=2)
+            pygame.draw.rect(ks, (30, 36, 54), (cs - 3, cs - 5, 6, 2))
+            pygame.draw.polygon(ks, acc, [(cs - 1, cs - 9), (cs, cs - 13), (cs + 1, cs - 9)])
+            pygame.draw.line(ks, (52, 58, 76), (cs, cs - 4), (cs, cs - 16), 5)
+            pygame.draw.line(ks, (122, 134, 162), (cs, cs - 4), (cs, cs - 14), 2)
+            rs = pygame.transform.rotozoom(ks, -math.degrees(turn + math.pi / 2), 1.0)
+            c.blit(rs, (X - rs.get_width() // 2, Y - rs.get_height() // 2))
+            kick = int(recoil * 0.5)
+            mz = 16 - kick
+            mzx, mzy = X + int(math.cos(turn) * mz), Y + int(math.sin(turn) * mz)
+            if recoil > 0:
+                fr = min(recoil, 6)
+                glow(c, mzx, mzy, 5 + fr, (255, 220, 120), 220)
+                pygame.draw.circle(c, (255, 250, 220), (mzx, mzy), 2)
+                for da in (-0.7, 0.7):
+                    pygame.draw.line(c, (255, 235, 150), (mzx, mzy), (mzx + int(math.cos(turn + da) * (3 + fr)), mzy + int(math.sin(turn + da) * (3 + fr))), 1)
         elif typ == "wisp":
             pygame.draw.polygon(c, OUT, [(X, Y - 8), (X + 7, Y + 1), (X, Y + 9), (X - 7, Y + 1)])
             pygame.draw.polygon(c, (150, 240, 255), [(X, Y - 7), (X + 6, Y + 1), (X, Y + 8), (X - 6, Y + 1)])
