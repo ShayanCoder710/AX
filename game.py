@@ -4751,13 +4751,11 @@ class Game:
                 break
         if ally_room is not None:
             ally_room.allys = []
-            nx = random.choice([1, 2, 3])
             base_x, base_y = 3 * T + 18, 3 * T + 18
-            for i in range(nx):
-                al = self._make_ally(base_x + i * 28, base_y, self.theme)
-                al["caged"] = True
-                al["price"] = random.choice([0, 0, int(12 + 4 * self.floor), int(22 + 6 * self.floor)])
-                ally_room.allys.append(al)
+            al = self._make_ally(base_x, base_y, self.theme)
+            al["caged"] = True
+            al["price"] = random.choice([0, int(12 + 4 * self.floor), int(22 + 6 * self.floor)])
+            ally_room.allys.append(al)
         self.boss_variant = boss_variant_for(self.floor)
         self.ambient = []
         vt = self.theme["ambtype"]
