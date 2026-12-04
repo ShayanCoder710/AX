@@ -6805,6 +6805,7 @@ class Game:
         else:
             fdx, fdy = p_.x - a["x"], p_.y - a["y"]
             fd = math.hypot(fdx, fdy)
+            a["aim"] = math.atan2(fdy, fdx)
             gap = 40
             if fd > gap:
                 a["x"] += fdx / fd * a["spd"]
@@ -7340,10 +7341,15 @@ class Game:
         pygame.draw.polygon(c, B2, [(X + 4, Y - 5), (X + 6, Y - 8), (X + 5, Y - 4)])
         pygame.draw.rect(c, OUT, (X - 6, Y - 5, 12, 7), border_radius=3)
         pygame.draw.rect(c, B, (X - 5, Y - 4, 10, 5), border_radius=2)
-        pygame.draw.rect(c, EYE, (X - 4, Y - 2, 2, 3), border_radius=1)
-        pygame.draw.rect(c, EYE, (X + 2, Y - 2, 2, 3), border_radius=1)
-        pygame.draw.rect(c, DARK, (X - 4, Y - 1, 1, 1))
-        pygame.draw.rect(c, DARK, (X + 3, Y - 1, 1, 1))
+        blink = 1 if (t % 58) < 4 else 0
+        if blink:
+            pygame.draw.line(c, DARK, (X - 4, Y - 2), (X - 2, Y - 2), 1)
+            pygame.draw.line(c, DARK, (X + 2, Y - 2), (X + 4, Y - 2), 1)
+        else:
+            pygame.draw.rect(c, EYE, (X - 4, Y - 3, 2, 3), border_radius=1)
+            pygame.draw.rect(c, EYE, (X + 2, Y - 3, 2, 3), border_radius=1)
+            pygame.draw.rect(c, DARK, (X - 4, Y - 2, 1, 1))
+            pygame.draw.rect(c, DARK, (X + 3, Y - 2, 1, 1))
         for s_ in (-1, 1):
             pygame.draw.line(c, (210, 235, 255), (X + s_ * 4, Y + 2), (X + s_ * 7, Y + 1), 1)
 
@@ -7415,27 +7421,33 @@ class Game:
         elif typ == "knight":
             mv = 1 if a.get("moving") else 0
             sw = 1 if a.get("swing", 0) > 0 else 0
-            rect_o(c, (74, 82, 106), X - 4, Y + 5 - mv, 4, 4)
-            rect_o(c, (74, 82, 106), X + 1, Y + 5 - (1 - mv), 4, 4)
-            pygame.draw.ellipse(c, OUT, (X - 12, Y - 4, 9, 11))
-            pygame.draw.ellipse(c, (108, 126, 164), (X - 11, Y - 3, 7, 9))
-            pygame.draw.ellipse(c, acc, (X - 9, Y + 0, 3, 3))
-            pygame.draw.rect(c, OUT, (X - 5, Y - 5, 11, 10), border_radius=2)
-            pygame.draw.rect(c, (150, 164, 196), (X - 4, Y - 4, 9, 8), border_radius=1)
-            pygame.draw.rect(c, acc, (X - 2, Y - 2, 2, 5))
-            pygame.draw.rect(c, OUT, (X - 4, Y - 11, 9, 7), border_radius=2)
-            pygame.draw.rect(c, (178, 190, 218), (X - 3, Y - 10, 7, 5), border_radius=1)
-            pygame.draw.rect(c, (30, 36, 54), (X - 3, Y - 9, 6, 2))
-            pygame.draw.polygon(c, acc, [(X, Y - 11), (X + 1, Y - 14), (X + 2, Y - 11)])
+            fx = 1 if math.cos(a.get("aim", 0)) >= 0 else -1
+            ks = pygame.Surface((30, 28), pygame.SRCALPHA)
+            lx, ly = 15, 14
+            pygame.draw.rect(ks, (74, 82, 106), (lx - 4, ly + 5 - mv, 4, 4), border_radius=1)
+            pygame.draw.rect(ks, (74, 82, 106), (lx + 1, ly + 5 - (1 - mv), 4, 4), border_radius=1)
+            pygame.draw.ellipse(ks, OUT, (lx - 12, ly - 4, 9, 11))
+            pygame.draw.ellipse(ks, (108, 126, 164), (lx - 11, ly - 3, 7, 9))
+            pygame.draw.ellipse(ks, acc, (lx - 9, ly + 0, 3, 3))
+            pygame.draw.rect(ks, OUT, (lx - 5, ly - 5, 11, 10), border_radius=2)
+            pygame.draw.rect(ks, (150, 164, 196), (lx - 4, ly - 4, 9, 8), border_radius=1)
+            pygame.draw.rect(ks, acc, (lx - 2, ly - 2, 2, 5))
+            pygame.draw.rect(ks, OUT, (lx - 4, ly - 11, 9, 7), border_radius=2)
+            pygame.draw.rect(ks, (178, 190, 218), (lx - 3, ly - 10, 7, 5), border_radius=1)
+            pygame.draw.rect(ks, (30, 36, 54), (lx - 3, ly - 9, 6, 2))
+            pygame.draw.polygon(ks, acc, [(lx, ly - 11), (lx + 1, ly - 14), (lx + 2, ly - 11)])
+            pygame.draw.rect(ks, acc, (lx + 3, ly + 1, 3, 3))
+            if fx < 0:
+                ks = pygame.transform.flip(ks, True, False)
+            c.blit(ks, (X - 15, Y - 14))
             if sw:
-                pygame.draw.line(c, (90, 96, 114), (X + 4, Y + 2), (X + 16, Y + 1), 2)
-                pygame.draw.line(c, (255, 255, 240), (X + 6, Y + 1), (X + 15, Y + 1), 1)
-                glow(c, X + 16, Y + 1, 5, gl, 130)
+                pygame.draw.line(c, (90, 96, 114), (X + 4 * fx, Y + 2), (X + 17 * fx, Y + 1), 2)
+                pygame.draw.line(c, (255, 255, 240), (X + 6 * fx, Y + 1), (X + 16 * fx, Y + 1), 1)
+                glow(c, X + 17 * fx, Y + 1, 5, gl, 130)
             else:
-                pygame.draw.line(c, (80, 86, 104), (X + 4, Y + 2), (X + 13, Y - 7 - wup), 2)
-                pygame.draw.line(c, (240, 244, 254), (X + 5, Y - 1 - wup), (X + 12, Y - 6 - wup), 1)
-                glow(c, X + 13, Y - 7 - wup, 3, gl, 55)
-            pygame.draw.rect(c, acc, (X + 3, Y + 1, 3, 3))
+                pygame.draw.line(c, (80, 86, 104), (X + 4 * fx, Y + 2), (X + 13 * fx, Y - 7 - wup), 2)
+                pygame.draw.line(c, (240, 244, 254), (X + 5 * fx, Y - 1 - wup), (X + 12 * fx, Y - 6 - wup), 1)
+                glow(c, X + 13 * fx, Y - 7 - wup, 3, gl, 55)
         elif typ == "wisp":
             pygame.draw.polygon(c, OUT, [(X, Y - 8), (X + 7, Y + 1), (X, Y + 9), (X - 7, Y + 1)])
             pygame.draw.polygon(c, (150, 240, 255), [(X, Y - 7), (X + 6, Y + 1), (X, Y + 8), (X - 6, Y + 1)])
