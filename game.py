@@ -1496,11 +1496,13 @@ class Room:
                         pygame.draw.rect(bg, th["grid"], (px, py, T, 1))
                         pygame.draw.rect(bg, th["grid"], (px, py, 1, T))
                     if y == 2:
-                        pygame.draw.rect(bg, shade(col, 0.72), (px, py, T, 5))
+                        pygame.draw.rect(bg, shade(col, 0.82), (px, py, T, 3))
+                    if y == RH - 3:
+                        pygame.draw.rect(bg, shade(col, 0.7), (px, py + T - 3, T, 3))
                     if x == 1:
-                        pygame.draw.rect(bg, shade(col, 0.8), (px, py, 3, T))
+                        pygame.draw.rect(bg, shade(col, 0.82), (px, py, 3, T))
                     if x == RW - 2:
-                        pygame.draw.rect(bg, shade(col, 0.8), (px + T - 3, py, 3, T))
+                        pygame.draw.rect(bg, shade(col, 0.82), (px + T - 3, py, 3, T))
                     if dt != 7 and h % 9 == 0:
                         pygame.draw.line(bg, th["grid"], (px + 3, py + 4), (px + 8, py + 8), 1)
                         pygame.draw.line(bg, th["grid"], (px + 8, py + 8), (px + 10, py + 13), 1)
@@ -1612,6 +1614,16 @@ class Room:
                     pygame.draw.rect(bg, shade(th["f1"], 0.45), (px, py, T, T))
                     pygame.draw.rect(bg, th["face"], (px, py, 1, T))
                     pygame.draw.rect(bg, th["face"], (px + T - 1, py, 1, T))
+                elif tp == T_WALL:
+                    face = th["face"]
+                    pygame.draw.rect(bg, shade(face, 0.42), (px, py, T, T))
+                    for ry in (4, 11):
+                        pygame.draw.rect(bg, shade(face, 0.28), (px, py + ry, T, 1))
+                    off = 8 if y % 2 == 0 else 0
+                    pygame.draw.rect(bg, shade(face, 0.28), (px + off, py, 1, 4))
+                    pygame.draw.rect(bg, shade(face, 0.28), (px + (off + 8) % T, py + 5, 1, 6))
+                    pygame.draw.rect(bg, shade(face, 0.6), (px, py, T, 1))
+                    pygame.draw.rect(bg, shade(face, 0.26), (px, py + T - 2, T, 2))
                 else:
                     pygame.draw.rect(bg, th["cap"], (px, py, T, T))
                     if (h % 7) == 0:
