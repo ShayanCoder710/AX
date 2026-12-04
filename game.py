@@ -1001,7 +1001,7 @@ class Room:
         self.npc = None
         self.shop = None
         self.mount = None
-        self.ally = None
+        self.allys = []
         self.has_lava = False
         self.torches = []
         self.bg = None
@@ -2035,8 +2035,9 @@ class Player:
 
     def gain_companion(self, g, kind):
         if kind == "ally":
-            ra = g.room.ally
-            if ra and not ra.get("dead"):
+            cand = [x for x in (g.room.allys or []) if not x.get("dead") and not x.get("caged")]
+            if cand:
+                ra = cand[0]
                 ra["max_hp"] += 40
                 ra["hp"] = ra["max_hp"]
                 g.float_text(self.x, self.y - 22, "%s BUFFED" % ra["name"], (180, 235, 255))
@@ -2809,11 +2810,14 @@ class Enemy:
             dealt = False
             if dist < self.rad + 5:
                 dealt = p.hurt(g, self.touch * self.dscale * mult, self.x, self.y) or dealt
-            a_ = room.ally
-            if a_ and not a_.get("dead") and math.hypot(a_["x"] - self.x, a_["y"] - self.y) < self.rad + 7:
-                a_["hp"] -= self.touch * self.dscale * mult
-                g.burst(a_["x"], a_["y"], ALLY_TYPES[a_["type"]]["glow"], 5, 1.5, 16, 2, 0)
-                dealt = True
+            for a_ in (room.allys or []):
+                if a_.get("dead") or a_.get("caged"):
+                    continue
+                if math.hypot(a_["x"] - self.x, a_["y"] - self.y) < self.rad + 7:
+                    a_["hp"] -= self.touch * self.dscale * mult
+                    g.burst(a_["x"], a_["y"], ALLY_TYPES[a_["type"]]["glow"], 5, 1.5, 16, 2, 0)
+                    dealt = True
+                    break
             if dealt:
                 self.touch_cd = 50
 
@@ -4740,10 +4744,14 @@ class Game:
                 ally_room = self.rooms[k]
                 break
         if ally_room is not None:
-            al = self._make_ally(3 * T + 18, 3 * T + 18, self.theme)
-            al["caged"] = True
-            al["price"] = random.choice([0, 0, 0, int(12 + 4 * self.floor)])
-            ally_room.ally = al
+            ally_room.allys = []
+            nx = random.choice([1, 2, 3])
+            base_x, base_y = 3 * T + 18, 3 * T + 18
+            for i in range(nx):
+                al = self._make_ally(base_x + i * 28, base_y, self.theme)
+                al["caged"] = True
+                al["price"] = random.choice([0, 0, int(12 + 4 * self.floor), int(22 + 6 * self.floor)])
+                ally_room.allys.append(al)
         self.boss_variant = boss_variant_for(self.floor)
         self.ambient = []
         vt = self.theme["ambtype"]
@@ -4856,8 +4864,9 @@ class Game:
             self.show_banner("HEALING FOUNTAIN")
         elif newly and r.kind == "shop":
             self.show_banner("MERCHANT ROSTAM")
-        if r.ally and not r.ally.get("dead"):
-            self.show_banner("%s STOOD BY YOU" % r.ally["name"].upper())
+        _al = [x for x in (r.allys or []) if not x.get("dead")]
+        if _al:
+            self.show_banner("%s STOOD BY YOU" % _al[0]["name"].upper())
 
     def show_banner(self, s):
         self.banner = 110
@@ -4879,11 +4888,16 @@ class Game:
             dd = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y)
             if dd < bd:
                 best, bd = p, dd
-        a_ = self.room.ally if self.room else None
-        if a_ and not a_.get("dead"):
-            dd = (a_["x"] - x) * (a_["x"] - x) + (a_["y"] - y) * (a_["y"] - y)
-            if dd < bd:
-                best = _AllyTarget(a_)
+        a_ = None
+        ad = 1e9
+        for aa in (self.room.allys if self.room else []) or []:
+            if aa.get("dead") or aa.get("caged"):
+                continue
+            dd2 = (aa["x"] - x) * (aa["x"] - x) + (aa["y"] - y) * (aa["y"] - y)
+            if dd2 < ad:
+                a_, ad = aa, dd2
+        if a_ is not None and ad < bd:
+            best = _AllyTarget(a_)
         return best if best is not None else self.players[0]
 
     def local_player(self):
@@ -5204,8 +5218,9 @@ class Game:
         r = self.room
         r.wave += 1
         r.state = "fight"
-        if r.ally and not r.ally.get("dead"):
-            r.ally["fights"] += 1
+        for a in (r.allys or []):
+            if not a.get("dead") and not a.get("caged"):
+                a["fights"] += 1
         for q in self.players:
             if q is not None and q.pet:
                 q.pet["fights"] += 1
@@ -5247,9 +5262,9 @@ class Game:
         for q in ap:
             if q.pet:
                 q.pet["fights"] = q.pet.get("fights", 0) + 1
-        a = r.ally
-        if a and not a["dead"]:
-            a["fights"] = a.get("fights", 0) + 1
+        for a in (r.allys or []):
+            if not a.get("dead") and not a.get("caged"):
+                a["fights"] = a.get("fights", 0) + 1
 
     def boss_defeated(self, boss):
         r = self.room
@@ -5402,28 +5417,38 @@ class Game:
         return None
 
     def interact(self):
-        # caged ally?
-        a = self.room.ally
-        if a and a.get("caged"):
-            for p in self.alive_players():
-                if math.hypot(p.x - a["x"], p.y - a["y"]) < 28:
-                    price = a.get("price", 0)
-                    if price > 0:
-                        total_coins = sum(q.coins for q in self.players if q is not None)
-                        if total_coins >= price:
-                            for q in self.players:
-                                if q is not None and q.coins > 0:
-                                    take = min(q.coins, price)
-                                    q.coins -= take
-                                    price -= take
-                                    if price <= 0:
-                                        break
-                            self._free_caged_ally(a)
-                        else:
-                            self.dialog = dict(name="CAGE", text="NOT ENOUGH COINS", t=90)
-                    else:
-                        self._free_caged_ally(a)
+        # caged ally? (free after clearing the room, or buy with coins before)
+        caged = [a for a in (self.room.allys or []) if a.get("caged") and not a.get("dead")]
+        if caged:
+            p0 = (self.alive_players() or [self.player])[0]
+            near, nd = None, 1e9
+            for a in caged:
+                d = math.hypot(p0.x - a["x"], p0.y - a["y"])
+                if d < nd:
+                    near, nd = a, d
+            if near is not None and nd < 32:
+                cleared = self.room.state == "done"
+                price = near.get("price", 0)
+                if cleared:
+                    self._free_caged_ally(near)
                     return
+                if price > 0:
+                    total = sum(q.coins for q in self.players if q is not None)
+                    if total < price:
+                        self.dialog = dict(name="CAGE", text="CLEAR THE ROOM, OR BUY FOR %d COINS" % price, t=110)
+                        return
+                    for q in self.players:
+                        if price <= 0:
+                            break
+                        if q is not None and q.coins > 0:
+                            take = min(q.coins, price)
+                            q.coins -= take
+                            price -= take
+                    sfx("pickup")
+                    self._free_caged_ally(near)
+                    return
+                self.dialog = dict(name="CAGE", text="CLEAR THE ROOM TO UNLOCK IT", t=110)
+                return
         n = self.near_npc()
         if not n:
             return
@@ -5512,7 +5537,7 @@ class Game:
                     enemies=[self.net_enemy(e) for e in r.enemies],
                     pk=[dict(x=round(k["x"], 1), y=round(k["y"], 1), vx=round(k["vx"], 2),
                              vy=round(k["vy"], 2), kn=k["kind"], lf=k["life"], bf=k.get("buff")) for k in r.pickups],
-                    ally=dict(r.ally) if r.ally else None,
+                    ally=[dict(a) for a in (r.allys or [])] if r.allys else None,
                     mount=dict(r.mount) if r.mount else None,
                     px=round(p.x, 1), py=round(p.y, 1), pform=p.form,
                     hi=self.hi)
@@ -5593,13 +5618,15 @@ class Game:
         r.npc = d.get("npc")
         r.shop = d.get("shop")
         ma = d.get("ally")
-        if ma:
+        r.allys = []
+        items = ma if isinstance(ma, list) else ([ma] if ma else [])
+        for ma in items:
             base_ally = self._make_ally(ma.get("home_x", ma.get("x", CX * T + 40)), ma.get("home_y", ma.get("y", CY * T + 40)))
             for kk in ("type", "name", "hp", "max_hp", "x", "y", "home_x", "home_y",
-                       "aim", "cd", "anim", "fights", "dead", "fire", "cd0", "dmg", "spd", "ranged"):
+                       "aim", "cd", "anim", "fights", "dead", "fire", "cd0", "dmg", "spd", "ranged", "caged", "price"):
                 if kk in ma:
                     base_ally[kk] = ma[kk]
-            r.ally = base_ally
+            r.allys.append(base_ally)
         mm = d.get("mount")
         if mm:
             r.mount = self._mount_obj(mm.get("x", CX * T + 8), mm.get("y", CY * T + 8))
@@ -5719,7 +5746,7 @@ class Game:
         r.npc = dict(kind="merchant", name="Rostam", x=22 * T + 8, y=12 * T + 8)
         r.chest = [7 * T + 8, 5 * T + 8, False]
         r.mount = self._mount_obj(24 * T + 8, 13 * T + 8)
-        r.ally = self._make_ally(16 * T + 8, 13 * T + 8, {"name": "INFERNO"})
+        r.allys = [self._make_ally(16 * T + 8, 13 * T + 8, {"name": "INFERNO"})]
         p = self.player
         p.pet = self._make_pet(p.x, p.y + 14)
         p.relics = [0, 1, 2]
@@ -5776,7 +5803,7 @@ class Game:
             "KILL": self.train_killed,
             "SHOP": self.train_shop,
             "UPGRADE": self.train_upgrade,
-            "ALLY": r.ally and r.ally.get("shots", 0) >= 1,
+            "ALLY": any((a.get("shots", 0) >= 1 and not a.get("dead")) for a in (r.allys or [])),
             "PET": p.pet and p.pet.get("pounces", 0) >= 1,
             "MOUNT": r.mount and r.mount.get("boarded_once", False),
             "RELIC": self.train_relic,
@@ -6578,11 +6605,17 @@ class Game:
                             b["life"] = 0
                             break
             else:
-                a_ = room.ally
                 consumed = False
-                if a_ and not a_.get("dead") and math.hypot(a_["x"] - b["x"], a_["y"] - b["y"]) < b["r"] + 6:
-                    a_["hp"] -= b["dmg"]
-                    self.burst(b["x"], b["y"], ALLY_TYPES[a_["type"]]["glow"], 4, 1.3, 14, 1, 0)
+                ahit = None
+                for a_ in (room.allys or []):
+                    if a_.get("dead") or a_.get("caged"):
+                        continue
+                    if math.hypot(a_["x"] - b["x"], a_["y"] - b["y"]) < b["r"] + 6:
+                        a_["hp"] -= b["dmg"]
+                        self.burst(b["x"], b["y"], ALLY_TYPES[a_["type"]]["glow"], 4, 1.3, 14, 1, 0)
+                        ahit = a_
+                        break
+                if ahit is not None:
                     if b.get("pierce", 0) <= 0:
                         b["life"] = 0
                         consumed = True
@@ -6774,11 +6807,12 @@ class Game:
 
     def update_room_allies(self):
         r = self.room
-        a = r.ally
-        if a is None or a["dead"]:
-            return
-        if a.get("caged"):
-            return
+        for a in (r.allys or []):
+            if a is None or a.get("dead") or a.get("caged"):
+                continue
+            self._update_ally(r, a)
+
+    def _update_ally(self, r, a):
         a["anim"] += 1
         ox, oy = a["x"], a["y"]
         if a.get("swing", 0) > 0:
@@ -6847,7 +6881,7 @@ class Game:
         if a["fights"] >= ALLY_MAX_FIGHTS or a["hp"] <= 0:
             self.burst(a["x"], a["y"], spec["glow"], 18, 2.2, 30, 2, 0.02)
             self.float_text(a["x"], a["y"] - 16, a["name"] + " PERISHED", (200, 200, 230))
-            r.ally = None
+            a["dead"] = True
 
     def _mount_obj(self, x, y):
         return dict(x=x, y=y, home_x=x, home_y=y, boarded=False, rider=None, cd=0,
@@ -6876,15 +6910,20 @@ class Game:
 
     def summon_ally(self, x=None, y=None, room=None, quiet=False):
         room = room or self.room
-        if room.ally is not None and not room.ally.get("dead"):
+        if not getattr(room, "allys", None):
+            room.allys = []
+        if any((not a.get("dead") and not a.get("caged")) for a in room.allys):
             if not quiet:
-                self.float_text(x or room.ally["x"], (y or room.ally["y"]) - 16, "ALLY ALREADY HERE", (200, 200, 230))
+                first = next(a for a in room.allys if not a.get("dead") and not a.get("caged"))
+                self.float_text(x or first["x"], (y or first["y"]) - 16, "ALLY ALREADY HERE", (200, 200, 230))
             return
-        room.ally = self._make_ally(x or CX * T + 40, y or CY * T + 40, self.theme)
+        na = self._make_ally(x or CX * T + 40, y or CY * T + 40, self.theme)
+        na["caged"] = False
+        room.allys.append(na)
         if not quiet:
-            spec = ALLY_TYPES[room.ally["type"]]
-            self.burst(room.ally["x"], room.ally["y"], spec["glow"], 16, 2.0, 28, 2, 0.01)
-            self.float_text(room.ally["x"], room.ally["y"] - 16, spec["name"] + " ARRIVES", spec["col"])
+            spec = ALLY_TYPES[na["type"]]
+            self.burst(na["x"], na["y"], spec["glow"], 16, 2.0, 28, 2, 0.01)
+            self.float_text(na["x"], na["y"] - 16, spec["name"] + " ARRIVES", spec["col"])
             sfx("pickup")
 
     # ---- drawing: world
@@ -7362,10 +7401,13 @@ class Game:
                 self._draw_pet_sprite(c, int(pt["x"] - cx), int(pt["y"] - cy), pt)
 
     def draw_room_ally(self, c, cx, cy):
-        a = self.room.ally
-        if a is None or a.get("dead"):
-            return
-        X, Y = int(a["x"] - cx), int(a["y"] - cy)
+        for a in (self.room.allys or []):
+            if a is None or a.get("dead"):
+                continue
+            X, Y = int(a["x"] - cx), int(a["y"] - cy)
+            self._draw_ally_body(c, X, Y, a)
+
+    def _draw_ally_body(self, c, X, Y, a):
         if a.get("caged"):
             # cage bars
             pygame.draw.rect(c, (70, 65, 60), (X - 10, Y - 16, 20, 22), border_radius=3)
@@ -7374,10 +7416,12 @@ class Game:
             pygame.draw.line(c, (90, 85, 80), (X - 10, Y - 2), (X + 10, Y - 2), 2)
             pygame.draw.line(c, (90, 85, 80), (X - 10, Y + 2), (X + 10, Y + 2), 2)
             price = a.get("price", 0)
-            if price > 0:
-                ptext(c, f"{price} COINS", X, Y - 20, (255, 210, 100), 9)
+            if self.room.state == "done":
+                ptext(c, "F: FREE", X, Y - 20, (140, 255, 140), 9)
+            elif price > 0:
+                ptext(c, "LOCKED %dC" % price, X, Y - 20, (255, 210, 100), 9)
             else:
-                ptext(c, "FREE", X, Y - 20, (140, 255, 140), 9)
+                ptext(c, "LOCKED", X, Y - 20, (150, 150, 170), 9)
             # show ally preview inside
             spec = ALLY_TYPES[a["type"]]
             gl = spec["glow"]
@@ -7553,8 +7597,9 @@ class Game:
         if p.morph_cd > 60:
             text(s, "DEVICE COOLING %.1fs" % (p.morph_cd / 60), 20, 16, 256, (255, 150, 90))
         gear = [RELICS[p.relic]["name"] + "  [V]" if p.relic >= 0 else "NO RELIC  [V]"]
-        ra = self.room.ally
-        if ra and not ra.get("dead"):
+        for ra in (self.room.allys or []):
+            if ra.get("dead") or ra.get("caged"):
+                continue
             gear.append("%s %d/%d" % (ALLY_TYPES[ra["type"]]["name"], ALLY_MAX_FIGHTS - ra.get("fights", 0), ALLY_MAX_FIGHTS))
         if p.pet:
             gear.append("KITTEN")
