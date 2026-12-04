@@ -498,7 +498,7 @@ RELICS = [
     dict(name="ARC REACTOR", desc="+shield & energy regen", col=(200, 140, 255), fx="regen"),
 ]
 
-MOUNT = dict(name="HOVER TANK", cd=22, dmg=34, spd=2.6, max_hp=720, wear=0.24)
+MOUNT = dict(name="HOVER TANK", cd=22, dmg=34, spd=2.6, max_hp=720)
 
 ALLY_MAX_FIGHTS = 4
 PET_MAX_FIGHTS = 6
@@ -2177,6 +2177,11 @@ class Player:
             return False
         dmg = max(1.0, dmg * FORMS[self.form]["armor"] * self.guard)
         shown = dmg
+        if self.mounted is not None and not self.mounted.get("broken"):
+            mh = self.mounted.get("hp", MOUNT["max_hp"]) - dmg
+            self.mounted["hp"] = mh
+            if mh <= 0:
+                g.break_mount(self.mounted, self)
         self.shield_t = 190
         if self.shield > 0:
             ab = min(self.shield, dmg)
@@ -2497,8 +2502,8 @@ TRAIN_STEPS = [
     ("SHOP", "TALK TO MERCHANT ROSTAM - PRESS F WHEN NEAR"),
     ("UPGRADE", "OPEN THE CHEST - PICK 1 OF 3 UPGRADES"),
     ("ALLY", "THE BIOME ALLY (ANGEL) FIGHTS FOR YOU IN THIS ROOM"),
-    ("PET", "THE BLUE KITTEN POUNCES ON FOES - IT NEVER DIES"),
-    ("MOUNT", "WALK TO THE HOVER TANK - PRESS G TO RIDE - IT WEARS OUT"),
+    ("PET", "THE KITTEN POUNCES ON FOES - IT NEVER DIES"),
+    ("MOUNT", "WALK TO THE HOVER TANK - PRESS G TO RIDE - HP DROPS WHEN IT'S HIT"),
     ("RELIC", "PRESS V TO CYCLE YOUR EQUIPPED RELIC"),
     ("CHEATSHEET", "STUDY THE FORM & WEAPON REFERENCE (ENTER to continue)"),
     ("GUIDE", "PRESS K FOR THE FULL KEY GUIDE"),
@@ -6759,10 +6764,6 @@ class Game:
                 continue
             if p.mounted is not None and p.mounted is r.mount:
                 r.mount["x"], r.mount["y"] = p.x, p.y
-                if not r.mount.get("broken"):
-                    r.mount["hp"] = r.mount.get("hp", MOUNT["max_hp"]) - MOUNT["wear"]
-                    if r.mount["hp"] <= 0:
-                        self.break_mount(r.mount, p)
             pt = p.pet
             if pt and not pt.get("dead"):
                 pt["anim"] += 1
