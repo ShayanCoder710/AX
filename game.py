@@ -22,17 +22,11 @@ CONTROLS
   P / Esc ................... pause   (S or F5 = save the game)
   E ......................... save and go to the menu
 """
-import http.client
 import json
 import math
 import os
-import queue
 import random
-import re
 import sys
-import threading
-import time
-import urllib.parse
 import array
 from collections import deque
 
@@ -4633,21 +4627,7 @@ class Game:
         self.menu_msg = ""
         self.cont_ask = False
         self.save_info = self.read_save_info()
-        self.coop = False
         self.mode = "solo"
-        self.host = None
-        self.client = None
-        self.my_pid = 0
-        self.host_ip = None
-        self.host_room_code = ""
-        self.host_pending = False
-        self.seq = 0
-        self.world_ready = False
-        self.jf = 0
-        self.jaddr = ""
-        self.jroom = ""
-        self.jname = "P%d" % random.randint(2, 99)
-        self.jmsg = ""
         self.reset()
 
     def reset(self):
@@ -4655,9 +4635,6 @@ class Game:
         self.players = [Player()]
         self.player = self.players[0]
         self.player.pet = self._make_pet(self.player.x, self.player.y + 12)
-        self.remote_state = {}
-        self.remote_prev = {}
-        self.net_key = None
         self.bullets, self.parts, self.texts, self.fx = [], [], [], []
         self.score = 0
         self.coins = 0
@@ -4917,33 +4894,8 @@ class Game:
         return best if best is not None else self.players[0]
 
     def local_player(self):
-        if self.mode == "client":
-            for p in self.players:
-                if p is not None and p.pid == self.my_pid:
-                    return p
         return self.players[0]
 
-    def add_player(self, name, pid):
-        while len(self.players) <= pid:
-            self.players.append(None)
-        p = Player(str(name)[:16] or ("P%d" % pid))
-        p.pid = pid
-        q = self.local_player()
-        p.x, p.y = q.x + 14, q.y
-        self.players[pid] = p
-        self.burst(p.x, p.y, (120, 255, 180), 16, 2.0, 20, 2, 0)
-        sfx("pickup")
-        return p
-
-    def remove_player(self, pid):
-        for i in range(1, len(self.players)):
-            p = self.players[i]
-            if p is not None and p.pid == pid:
-                self.players[i] = None
-                self.remote_state.pop(pid, None)
-                self.remote_prev.pop(pid, None)
-                return p.name
-        return None
 
     # ---- helpers
     def mult(self):
@@ -5717,17 +5669,11 @@ class Game:
 
     # ---- events
     def start_game(self):
-        party = [(q.name, q.pid) for q in self.players if q is not None]
         self.reset()
-        for nm, pid in party[1:]:
-            self.add_player(nm, pid)
         self.state = "play"
 
     def start_training(self):
         self.mode = "solo"
-        self.coop = False
-        self.host = None
-        self.client = None
         self.reset()
         self.training = True
         self.train_step = 0
@@ -5874,15 +5820,6 @@ class Game:
         self.toast_txt = "SOUND %d%%" % int(round(VOL * 100))
         self.toast_t = 60
 
-    def remote_keydown(self, i, k, ks):
-        p = self.players[i]
-        if self.state == "choose" and k in (pygame.K_1, pygame.K_2, pygame.K_3):
-            self.apply_upgrade(k - pygame.K_1)
-        elif self.state == "shop" and k in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
-            self.buy(k - pygame.K_1)
-        elif self.state == "play":
-            self.key_action(p, k, ks)
-
     def event(self, ev):
         if ev.type == pygame.KEYDOWN:
             self.pressed.add(ev.key)
@@ -5908,10 +5845,6 @@ class Game:
                         self.start_training()
                     else:
                         self.menu_msg = "TRAINING IS SOLO ONLY"
-                elif k == pygame.K_h:
-                    self.start_host()
-                elif k == pygame.K_j:
-                    self.start_join()
                 elif k in (pygame.K_EQUALS, pygame.K_PLUS):
                     self.adjust_volume(0.1)
                 elif k == pygame.K_MINUS:
@@ -5920,10 +5853,6 @@ class Game:
                     pygame.quit()
                     sys.exit()
             elif self.state == "play":
-                if self.mode == "client":
-                    if k == pygame.K_ESCAPE:
-                        self.leave_client()
-                    return
                 p = self.player
                 if self.training:
                     if k == pygame.K_ESCAPE:
@@ -5955,8 +5884,6 @@ class Game:
                 else:
                     self.key_action(p, k, KState(self.pressed))
             elif self.state == "pause":
-                if self.mode == "client":
-                    return
                 if k in (pygame.K_ESCAPE, pygame.K_p):
                     self.state = "play"
                 elif k in (pygame.K_s, pygame.K_F5):
@@ -5971,22 +5898,14 @@ class Game:
                 elif k == pygame.K_MINUS:
                     self.adjust_volume(-0.1)
             elif self.state == "shop":
-                if self.mode == "client":
-                    return
                 if k in (pygame.K_ESCAPE, pygame.K_f):
                     self.state = "play"
                 elif k in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
                     self.buy(k - pygame.K_1)
             elif self.state == "choose":
-                if self.mode == "client":
-                    return
                 if k in (pygame.K_1, pygame.K_2, pygame.K_3):
                     self.apply_upgrade(k - pygame.K_1)
             elif self.state == "over":
-                if self.mode == "client":
-                    if k == pygame.K_ESCAPE:
-                        self.leave_client()
-                    return
                 if k in (pygame.K_RETURN, pygame.K_SPACE):
                     self.start_game()
                 elif k == pygame.K_c:
@@ -5995,10 +5914,6 @@ class Game:
                 elif k == pygame.K_ESCAPE:
                     self.state = "menu"
             elif self.state == "victory":
-                if self.mode == "client":
-                    if k == pygame.K_ESCAPE:
-                        self.leave_client()
-                    return
                 if k in (pygame.K_RETURN, pygame.K_SPACE):
                     self.start_game()
                 elif k == pygame.K_c:
@@ -6007,19 +5922,6 @@ class Game:
                     if self.mode == "solo":
                         self.save_game()
                     self.state = "menu"
-            elif self.state == "join":
-                if k == pygame.K_ESCAPE:
-                    self.state = "menu"
-                elif k == pygame.K_TAB:
-                    self.jf = (self.jf + 1) % 2
-                elif k == pygame.K_BACKSPACE:
-                    self._join_set(self._join_cur()[:-1])
-                elif k == pygame.K_RETURN:
-                    self.join_connect()
-                else:
-                    u = getattr(ev, "unicode", None)
-                    if u and u.isprintable():
-                        self._join_set(self._join_cur() + u, 48)
         elif ev.type == pygame.KEYUP:
             self.pressed.discard(ev.key)
         elif ev.type == pygame.ACTIVEEVENT:
@@ -6037,181 +5939,8 @@ class Game:
                     my = ev.pos[1] * SH // max(1, dh)
                     for idx, r in _weapon_slots(p):
                         if r.collidepoint(mx, my):
-                            if self.mode == "client":
-                                p.weapon = idx
-                                p.wswitch = 14
-                                self.client.send({"t": "swep", "i": idx})
-                            else:
-                                p.select_weapon(self, idx)
+                            p.select_weapon(self, idx)
                             break
-        elif ev.type == pygame.USEREVENT + 7:
-            j = getattr(ev, "j", None)
-            if j == "ok":
-                self.state = "client"
-                self.world_ready = False
-                self.toast_txt = "CONNECTED"
-                self.toast_t = 120
-            elif j == "hostok":
-                self.host_pending = False
-                self.host = ev.h
-                self.coop = True
-                self.mode = "host"
-                self.host_room_code = ev.room
-                self.start_game()
-                self.toast_txt = "ROOM CREATED - SHARE CODE %s" % ev.room.upper()
-                self.toast_t = 400
-            else:
-                self.host_pending = False
-                self.state = getattr(ev, "back", "join")
-                self.jmsg = getattr(ev, "m", None) or "CONNECTION FAILED"
-                if self.state == "menu":
-                    self.menu_msg = self.jmsg
-
-    # ---- online multiplayer (PHP hub relay)
-    def start_host(self):
-        if self.mode == "host":
-            self.start_game()
-            return
-        self.host_room_code = "".join(random.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(6))
-        self.host_pending = True
-        self.jmsg = ""
-        self.state = "joining"
-        threading.Thread(target=self._do_host, args=(self.host_room_code,), daemon=True).start()
-
-    def _do_host(self, room):
-        h = Host("Shayan")
-        try:
-            h.start(room, timeout=25.0)
-        except Exception as exc:
-            pygame.event.post(pygame.event.Event(
-                pygame.USEREVENT + 7, j="fail", back="menu",
-                m=("ONLINE HOST FAILED: %s" % str(exc))[:150]))
-            return
-        pygame.event.post(pygame.event.Event(pygame.USEREVENT + 7, j="hostok", h=h, room=room))
-
-    def start_join(self):
-        self.mode = "solo"
-        self.state = "join"
-        self.jf = 0
-        self.jaddr = ""
-        self.jroom = ""
-        self.jname = "P%d" % random.randint(2, 99)
-        self.jmsg = ""
-        self.host_pending = False
-        self.net_last_keys = None
-
-    def _join_cur(self):
-        return (self.jaddr, self.jname)[self.jf]
-
-    def _join_set(self, val, maxlen=48):
-        val = val[:maxlen]
-        if self.jf == 0:
-            self.jaddr = val
-        else:
-            self.jname = val
-
-    def join_connect(self):
-        room = self.jaddr.strip().lower()
-        name = self.jname.strip() or "Player"
-        if not room:
-            self.jmsg = "ENTER THE ROOM CODE"
-            return
-        self.jmsg = ""
-        self.state = "joining"
-        threading.Thread(target=self._do_join, args=(room, name), daemon=True).start()
-
-    def _do_join(self, room, name):
-        c = Client()
-        try:
-            c.connect(room, name, timeout=30.0)
-        except Exception as exc:
-            pygame.event.post(pygame.event.Event(
-                pygame.USEREVENT + 7, j="fail", back="join",
-                m=("JOIN FAILED: %s" % str(exc))[:150]))
-            return
-        self.client = c
-        self.jname = name
-        self.mode = "client"
-        self.my_pid = c.pid
-        self.seq = 0
-        pygame.event.post(pygame.event.Event(pygame.USEREVENT + 7, j="ok"))
-
-    def leave_client(self):
-        if self.client:
-            self.client.close()
-        self.client = None
-        self.mode = "solo"
-        self.world_ready = False
-        self.players = [Player()]
-        self.player = self.players[0]
-        self.player.pet = self._make_pet(self.player.x, self.player.y + 12)
-        self.remote_state = {}
-        self.remote_prev = {}
-        self.state = "menu"
-        self.menu_msg = "LEFT THE SESSION"
-
-    def host_event(self, pid, msg):
-        t = msg.get("t")
-        if t == "joined":
-            p = self.add_player(msg.get("name", "P%d" % pid), pid)
-            # Late-join: spawn near host, brief invuln, full HP/energy so they can orient
-            host_p = self.player
-            p.x = host_p.x + random.uniform(-20, 20)
-            p.y = host_p.y + random.uniform(-16, 16)
-            p.inv = 90
-            p.hp = p.max_hp
-            p.shield = p.max_shield
-            p.energy = p.max_energy
-            self.toast_txt = p.name.upper() + " JOINED"
-            self.toast_t = 180
-            # Full world + live state so late joiner sees current floor, morphs, upgrades, etc.
-            self.host.broadcast(self.net_setup(), only=pid)
-            self.host.broadcast(self.net_state(), only=pid)
-            self.host.broadcast({"t": "toast", "txt": self.toast_txt, "dur": 150})
-        elif t == "left":
-            name = self.remove_player(pid)
-            self.toast_txt = (name or "A PLAYER") + " LEFT"
-            self.toast_t = 150
-            self.host.broadcast({"t": "toast", "txt": self.toast_txt, "dur": 120})
-        elif t == "input":
-            ks = KState(msg.get("keys", []))
-            prev = self.remote_prev.get(pid)
-            base = prev.k if prev is not None else set()
-            for k in sorted(ks.k - base):
-                if pid < len(self.players) and self.players[pid] is not None:
-                    self.remote_keydown(pid, k, ks)
-            self.remote_prev[pid] = ks
-            self.remote_state[pid] = ks
-        elif t == "toast":
-            self.toast_txt = msg.get("txt", "")
-            self.toast_t = msg.get("dur", 120)
-        elif t == "swep":
-            if pid < len(self.players) and self.players[pid] is not None:
-                self.players[pid].select_weapon(self, int(msg.get("i", 0)))
-
-    def net_tick(self, keys):
-        if self.mode == "host" and self.host:
-            for pid, msg in self.host.poll():
-                self.host_event(pid, msg)
-            key = (self.floor, self.room.gx, self.room.gy)
-            if key != self.net_key:
-                self.host.broadcast(self.net_setup())
-                self.net_key = key
-            if self.t % 15 == 0:
-                self.host.broadcast(self.net_state())
-        elif self.mode == "client" and self.client:
-            for msg in self.client.poll():
-                self.client_msg(msg)
-            if not self.client.connected:
-                self.leave_client()
-                return
-            if self.client.connected:
-                self.seq += 1
-                keys_list = [k for k in NET_KEYS if keys[k]]
-                if keys_list != self.net_last_keys or self.seq % 20 == 0:
-                    self.net_last_keys = keys_list
-                    self.client.send(dict(t="input", keys=keys_list, seq=self.seq))
-
     def net_enemy(self, e):
         return dict(k=e.kind, x=round(e.x, 1), y=round(e.y, 1), hp=round(e.hp, 1), m=e.max_hp,
                     s=e.state, s2=e.st, f=round(e.face, 2), l=round(e.lock, 2), fl=e.flash,
@@ -6238,177 +5967,6 @@ class Game:
                 e.name = "OVERLORD"
         return e
 
-    def net_player(self, q):
-        return dict(pid=q.pid, nm=q.name, x=round(q.x, 1), y=round(q.y, 1), hp=round(q.hp, 1),
-                    mhp=q.max_hp, sh=round(q.shield, 1), msh=q.max_shield, en=round(q.energy, 1),
-                    men=q.max_energy, form=q.form, wp=q.weapon, wps=list(q.weapons),
-                    aim=round(q.aim, 2), mv=1 if q.moving else 0, an=q.anim % 120,
-                    roll=q.roll, dash=q.dash, inv=q.inv, fl=q.flash, spc=q.sp_cd,
-                    rcd=q.roll_cd, rcm=q.roll_cd_max,
-                    # extra stats so clients see correct morph speed / damage / upgrades
-                    dmg=round(q.dmg_mult, 3), spd=round(q.speed_mult, 3),
-                    grd=round(q.guard, 3), prc=q.pierce, crt=round(q.crit, 3),
-                    fmul=round(q.fire_mult, 3), lch=q.leech, mag=getattr(q, "magnet", 0),
-                    fg=getattr(q, "forge", 0), bf=q.buff, bft=int(q.buff_t),
-                    trail=[(round(a, 1), round(b, 1)) for a, b in q.trail])
-
-    def net_bullet(self, b):
-        return dict(x=round(b["x"], 1), y=round(b["y"], 1), vx=round(b["vx"], 2), vy=round(b["vy"], 2),
-                    a=round(b["ang"], 2), d=b["dmg"], o=b["owner"], c=b["col"], r=b["r"],
-                    lf=b["life"], pc=b["pierce"], k=b["kind"], cr=1 if b.get("crit") else 0,
-                    bn=1 if b.get("burn") else 0, fz=b.get("freeze", 0))
-
-    def net_setup(self):
-        r = self.room
-        return dict(t="setup", floor=self.floor, seed=self.floor_seed, room=[r.gx, r.gy],
-                    rs=r.state, wave=r.wave, wt=r.waves_total,
-                    vis=[[a, b] for a, b in (kk for kk, rm in self.rooms.items() if rm.visited)],
-                    crate=[[a, b, c] for (a, b), c in r.crate_hp.items()],
-                    chest=r.chest, fountain=r.fountain, portal=r.portal,
-                    npc=dict(r.npc) if r.npc else None,
-                    shop=r.shop,
-                    spawnq=[list(s) for s in r.spawnq],
-                    enemies=[self.net_enemy(e) for e in r.enemies],
-                    hi=self.hi)
-
-    def net_state(self):
-        r = self.room
-        return dict(t="state", st=self.state, rm=[r.gx, r.gy], rt=r.state, wave=r.wave,
-                    en=[self.net_enemy(e) for e in r.enemies],
-                    sp=[list(s) for s in r.spawnq],
-                    pk=[dict(x=round(k["x"], 1), y=round(k["y"], 1), vx=round(k["vx"], 2),
-                             vy=round(k["vy"], 2), kn=k["kind"], lf=k["life"], bf=k.get("buff")) for k in r.pickups],
-                    pl=[self.net_player(q) for q in self.players if q is not None],
-                    bl=[self.net_bullet(b) for b in self.bullets],
-                    parts=[[p[0], p[1], p[2], p[3], p[4], p[5], tuple(p[6]), p[7], p[8]] for p in self.parts[-60:]],
-                    fx=[dict(f) for f in self.fx[-24:]],
-                    texts=[[a[0], a[1], a[2], a[3], tuple(a[4])] for a in self.texts[-30:]],
-                    score=int(self.score), coins=self.coins, kills=self.kills,
-                    combo=self.combo, ct=self.combo_t, best=self.best_combo,
-                    banner=self.banner, bt=self.banner_txt,
-                    toast=self.toast_txt, toast_t=self.toast_t,
-                    dialog=self.dialog,
-                    camx=round(self.camx, 1), camy=round(self.camy, 1),
-                    shake=self.shake, fl=self.flash, fd=self.fade,
-                    up=self.upgrades, ac=self.after_choose, hi=self.hi, tt=self.t)
-
-    def client_msg(self, msg):
-        t = msg.get("t")
-        if t == "welcome":
-            self.my_pid = msg.get("id", 0)
-        elif t == "setup":
-            self.client_setup(msg)
-        elif t == "state":
-            self.client_state(msg)
-        elif t == "toast":
-            self.toast_txt = msg.get("txt", "")
-            self.toast_t = msg.get("dur", 120)
-        elif t == "bye":
-            self.world_ready = False
-            self.toast_txt = "HOST DISCONNECTED"
-            self.toast_t = 180
-
-    def client_setup(self, d):
-        self.floor, self.floor_seed = d["floor"], d["seed"]
-        self.hi = d["hi"]
-        self.gen_floor()
-        seen = set(tuple(v) for v in d["vis"])
-        for kk, rm in self.rooms.items():
-            rm.visited = kk in seen
-        r = self.rooms[d["room"][0], d["room"][1]]
-        self.room = r
-        if r.bg is None:
-            r.bake(self.theme)
-        r.state, r.wave, r.waves_total = d["rs"], d["wave"], d["wt"]
-        if d["rs"] in ("intro", "fight"):
-            r.set_doors(False)
-        elif d["rs"] == "done":
-            r.set_doors(True)
-        r.crate_hp = {(a, b): c for a, b, c in d["crate"]}
-        r.chest, r.fountain, r.portal = d["chest"], d["fountain"], d["portal"]
-        r.npc = d["npc"]
-        r.shop = d["shop"]
-        r.spawnq = [list(s) for s in d["spawnq"]]
-        r.enemies = [self.client_enemy(e) for e in d["enemies"]]
-        self.world_ready = True
-        self.state = "play"
-
-    def _client_player(self, pid, nm):
-        while len(self.players) <= pid:
-            self.players.append(None)
-        q = self.players[pid]
-        if q is None or getattr(q, "pid", -1) != pid:
-            q = Player(nm)
-            q.pid = pid
-            self.players[pid] = q
-        else:
-            q.name = nm
-        return q
-
-    def client_state(self, d):
-        if not self.world_ready:
-            return
-        pids = set()
-        for a in d["pl"]:
-            pids.add(a["pid"])
-            q = self._client_player(a["pid"], a["nm"])
-            q.x, q.y, q.hp, q.max_hp = a["x"], a["y"], a["hp"], a["mhp"]
-            q.shield, q.max_shield, q.energy, q.max_energy = a["sh"], a["msh"], a["en"], a["men"]
-            q.form, q.weapon, q.weapons = a["form"], a["wp"], a["wps"]
-            q.aim, q.moving, q.anim = a["aim"], bool(a["mv"]), a["an"]
-            q.roll, q.dash, q.inv, q.flash = a["roll"], a["dash"], a["inv"], a["fl"]
-            q.sp_cd, q.roll_cd, q.roll_cd_max = a["spc"], a["rcd"], a["rcm"]
-            # apply upgrade / morph-related stats so UI & visuals stay consistent
-            if "dmg" in a:
-                q.dmg_mult = a["dmg"]
-            if "spd" in a:
-                q.speed_mult = a["spd"]
-            if "grd" in a:
-                q.guard = a["grd"]
-            if "prc" in a:
-                q.pierce = a["prc"]
-            if "crt" in a:
-                q.crit = a["crt"]
-            if "fmul" in a:
-                q.fire_mult = a["fmul"]
-            if "lch" in a:
-                q.leech = a["lch"]
-            if "mag" in a:
-                q.magnet = a["mag"]
-            if "fg" in a:
-                q.forge, q.buff, q.buff_t = a.get("fg", 0), a.get("bf"), a.get("bft", 0)
-            q.trail = [tuple(t) for t in a["trail"]]
-        for i in range(1, len(self.players)):
-            p = self.players[i]
-            if p is not None and p.pid not in pids:
-                self.players[i] = None
-        self.t = d["tt"]
-        self.state = d["st"]
-        r = self.rooms[d["rm"][0], d["rm"][1]]
-        if r is not self.room:
-            self.room = r
-            if r.bg is None:
-                r.bake(self.theme)
-        r.state, r.wave, r.waves_total = d["rt"], d["wave"], d.get("wt", r.waves_total)
-        r.set_doors(d["rt"] in ("idle", "done"))
-        r.spawnq = [list(s) for s in d["sp"]]
-        r.enemies = [self.client_enemy(e) for e in d["en"]]
-        r.pickups = [dict(x=a["x"], y=a["y"], vx=a["vx"], vy=a["vy"], kind=a["kn"], life=a["lf"], buff=a.get("bf")) for a in d["pk"]]
-        self.bullets = [dict(x=a["x"], y=a["y"], vx=a["vx"], vy=a["vy"], ang=a["a"], dmg=a["d"],
-                             owner=a["o"], col=tuple(a["c"]), r=a["r"], life=a["lf"], pierce=a["pc"],
-                             kind=a["k"], crit=bool(a["cr"]), burn=bool(a["bn"]), freeze=a["fz"], hit=set())
-                       for a in d["bl"]]
-        self.parts = [p for p in d["parts"]]
-        self.fx = [dict(f, col=tuple(f["col"])) if "col" in f else dict(f) for f in d["fx"]]
-        self.texts = [[a[0], a[1], a[2], a[3], tuple(a[4])] for a in d["texts"]]
-        self.score, self.coins, self.kills = d["score"], d["coins"], d["kills"]
-        self.combo, self.combo_t, self.best_combo = d["combo"], d["ct"], d["best"]
-        self.banner, self.banner_txt = d["banner"], d["bt"]
-        self.toast_txt, self.toast_t = d["toast"], d["toast_t"]
-        self.dialog = d["dialog"]
-        self.camx, self.camy = d["camx"], d["camy"]
-        self.shake, self.flash, self.fade = d["shake"], d["fl"], d["fd"]
-        self.upgrades, self.after_choose, self.hi = d["up"], d["ac"], d["hi"]
 
     # ---- update
     def update(self, keys):
@@ -6472,14 +6030,6 @@ class Game:
             return
         if p.hp > 0:
             p.update(self, keys)
-        for i in range(1, len(self.players)):
-            q = self.players[i]
-            if q is None or q.hp <= 0:
-                continue
-            ks = self.remote_state.get(q.pid)
-            if ks is None:
-                continue
-            q.update(self, ks)
         if self.room is not r:
             return
         # spawn queue / waves
@@ -7643,29 +7193,6 @@ class Game:
         text(s, "SCORE %d" % self.score, 40, SW - 18, 14, (255, 240, 150), right=True)
         text(s, "FLOOR %d    COINS %d" % (self.floor, self.coins), 26, SW - 18, 52, (210, 210, 255), right=True)
         text(s, "BEST %d" % self.hi, 20, SW - 18, 82, (160, 160, 200), right=True)
-        if self.mode in ("host", "client"):
-            hub = self.host if self.mode == "host" else self.client
-            rtt = int(getattr(hub, "rtt_ms", 0))
-            pcol = (120, 255, 140) if rtt < 150 else ((255, 220, 90) if rtt < 400 else (255, 120, 90))
-            text(s, "HUB PING ~%dms" % rtt, 20, SW - 18, 110, pcol, right=True)
-        if pc > 1:
-            yy = 280
-            for q in alive:
-                col = PARTY_COLORS.get(q.pid, (255, 255, 255))
-                if q.hp <= 0:
-                    text(s, q.name.upper() + "  OUT", 22, 16, yy + 8, (110, 110, 140))
-                else:
-                    self.bar(s, 16, yy, 160, 12, q.hp / q.max_hp, (225, 60, 80), (24, 18, 34))
-                    self.bar(s, 16, yy + 14, 160, 6, q.energy / q.max_energy, (255, 190, 60), (24, 18, 34))
-                    text(s, q.name, 22, 184, yy + 2, col)
-                yy += 52
-            text(s, "CO-OP  %d/%d PLAYERS" % (pc, 1 + MAX_CLIENTS),
-                 20, 16, yy + 2, (150, 220, 250))
-        if self.mode == "host" and pc < 2:
-            text(s, "CO-OP HOST", 30, SW // 2, 190, (150, 255, 180), center=True)
-            text(s, "SHARE THIS ROOM CODE:   %s" % self.host_room_code.upper(), 40, SW // 2, 230, (255, 255, 255), center=True)
-            text(s, "Your friend presses J and enters this code", 24, SW // 2, 268, (190, 190, 220), center=True)
-            text(s, "Both players link up through the game's PHP relay", 24, SW // 2, 300, (190, 190, 220), center=True)
         if self.combo >= 2:
             k = self.combo_t / 170
             text(s, "%d HIT  x%.1f" % (self.combo, self.mult()), 34 + int(5 * k), SW - 18, 106, (255, 150, 60), right=True)
@@ -7815,18 +7342,6 @@ class Game:
         if self.state == "menu":
             self.draw_menu()
             return
-        if self.state in ("join", "joining"):
-            if self.host_pending:
-                screen.fill(OUT)
-                text(screen, "CREATING ONLINE ROOM", 76, SW // 2, 250, (255, 220, 110), center=True)
-                text(screen, "CONNECTING TO THE ONLINE NETWORK...", 34, SW // 2, 340, (200, 200, 230), center=True)
-                text(screen, "Please wait", 28, SW // 2, 400, (150, 220, 250), center=True)
-            else:
-                self.draw_join()
-            return
-        if self.mode == "client" and not self.world_ready:
-            self.draw_wait()
-            return
         self.draw_world(canvas)
         big = pygame.transform.scale(canvas, (SW, SH))
         ox = oy = 0
@@ -7874,14 +7389,10 @@ class Game:
             text(screen, "Coins %d    Best combo %d" % (self.coins, self.best_combo), 34, SW // 2, 396, (210, 210, 240), center=True)
             if self.score >= self.hi and self.score > 0:
                 text(screen, "NEW HIGH SCORE!", 44, SW // 2, 436, (120, 255, 150), center=True)
-            if self.mode == "client":
-                text(screen, "WAITING FOR THE HOST TO RESTART...", 34, SW // 2, 500, WHITE, center=True)
-                text(screen, "ESC = leave the session", 30, SW // 2, 540, (190, 190, 220), center=True)
-            else:
-                text(screen, "ENTER = new game     ESC = menu", 34, SW // 2, 500, WHITE, center=True)
-                if self.save_info and self.mode == "solo":
-                    text(screen, "C = continue from your last save  (Floor %d)" % self.save_info["floor"], 30, SW // 2, 540,
-                         (150, 255, 180), center=True)
+            text(screen, "ENTER = new game     ESC = menu", 34, SW // 2, 500, WHITE, center=True)
+            if self.save_info:
+                text(screen, "C = continue from your last save  (Floor %d)" % self.save_info["floor"], 30, SW // 2, 540,
+                     (150, 255, 180), center=True)
         elif self.state == "victory":
             self._victory_panel()
         if self.help:
@@ -7912,36 +7423,6 @@ class Game:
         text(s, self.shop_msg, 32, SW // 2, 540, (255, 235, 160), center=True)
         text(s, "Press 1-4 to buy     F / Esc to leave", 30, SW // 2, 600, (200, 200, 230), center=True)
 
-    def draw_join(self):
-        screen.fill(OUT)
-        text(screen, "JOIN ONLINE CO-OP", 84, SW // 2, 90, (255, 220, 110), center=True)
-        text(screen, "Enter the room code shared by the host", 30, SW // 2, 150, (200, 200, 230), center=True)
-        fields = ((self.jaddr, "ROOM CODE"), (self.jname, "YOUR NAME"))
-        yy = 250
-        for i, (val, lab) in enumerate(fields):
-            text(screen, lab, 24, SW // 2 - 340, yy - 18, (150, 150, 190))
-            box = pygame.Rect(SW // 2 - 320, yy, 640, 58)
-            pygame.draw.rect(screen, (24, 22, 44), box, border_radius=10)
-            pygame.draw.rect(screen, (120, 230, 170) if i == self.jf else (90, 86, 130), box, 3, border_radius=10)
-            cur = "|" if i == self.jf and self.state == "join" and (self.t // 30) % 2 == 0 else ""
-            shown = val.upper() if i == 0 else val
-            if shown:
-                text(screen, shown + cur, 36, box.centerx, yy + 29, WHITE, center=True)
-            else:
-                ph = "ABC234" if i == 0 else "Player"
-                text(screen, ph + cur, 28, box.centerx, yy + 29, (110, 110, 140), center=True)
-            yy += 110
-        text(screen, "ENTER = connect     TAB = next box     ESC = back", 26, SW // 2, yy + 8, (170, 170, 200), center=True)
-        if self.jmsg:
-            text(screen, self.jmsg, 30, SW // 2, yy + 52, (255, 190, 120), center=True)
-        if self.state == "joining":
-            text(screen, "CONNECTING...", 60, SW // 2, SH - 90, (255, 240, 150), center=True)
-
-    def draw_wait(self):
-        screen.fill(OUT)
-        text(screen, "CONNECTED AS  " + self.jname.upper(), 50, SW // 2, SH // 2 - 70, (150, 255, 180), center=True)
-        text(screen, "WAITING FOR THE HOST'S WORLD...", 34, SW // 2, SH // 2, (220, 220, 240), center=True)
-        text(screen, "ESC = leave the session", 28, SW // 2, SH // 2 + 60, (170, 170, 200), center=True)
 
     def draw_menu(self):
         t = self.t
@@ -7978,7 +7459,7 @@ class Game:
         text(screen, "One wrist device.  Five alien forms.  Endless dungeon.", 32, SW // 2, 176, (170, 230, 255), center=True)
         text(screen, "7 OVERLORDS AWAIT", 20, SW // 2, 210, (200, 150, 190), center=True)
         if (t // 30) % 2 == 0:
-            text(screen, "ENTER = SOLO      H = CREATE ONLINE ROOM      J = JOIN WITH ROOM CODE", 34, SW // 2, 568, (255, 240, 120), center=True)
+            text(screen, "ENTER = SOLO", 34, SW // 2, 568, (255, 240, 120), center=True)
         text(screen, "WASD move   Arrows aim + J fire   SHIFT roll   1-5 morph   X special   TAB weapon   F talk   K guide", 20, SW // 2, 648, (190, 190, 230), center=True)
         text(screen, "Best score: %d" % self.hi, 26, SW - 20, 16, (180, 180, 220), right=True)
         text(screen, "SOUND %d%%   (+ / -)" % int(round(VOL * 100)), 26, 20, 16, (180, 180, 220))
@@ -8083,458 +7564,7 @@ class Game:
              (210, 210, 240), center=True)
         if self.score >= self.hi and self.score > 0:
             text(screen, "NEW HIGH SCORE!", 40, c, 524, (120, 255, 150), center=True)
-        if self.mode != "client":
-            text(screen, "ENTER = new run      C = keep going (endless)      M = menu", 26, c, 578, (150, 255, 185), center=True)
-
-
-
-HUB_URL = (os.environ.get("AX_HUB_URL") or os.environ.get("MORPH_HUB_URL")
-           or "https://morph-strike.xo.je/index.php").strip()
-POLL_EVERY = 0.3
-POLL_ACTIVE = 0.15
-MAX_CLIENTS = 3
-_COOKIE_FILE = os.path.join(os.path.expanduser("~"), ".ax_hub_cookie")
-_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-
-
-def _clean_room(room):
-    value = "".join(ch for ch in str(room).lower() if ch.isalnum())[:32]
-    if len(value) < 4:
-        raise ValueError("Room code needs at least 4 letters or numbers.")
-    return value
-
-
-def _gmul(a, b):
-    r = 0
-    for _ in range(8):
-        if b & 1:
-            r ^= a
-        hi = a & 0x80
-        a = ((a << 1) & 0xff) ^ (0x1b if hi else 0)
-        b >>= 1
-    return r
-
-
-def _gf_inv(x):
-    if x == 0:
-        return 0
-    r = 1
-    base = x
-    e = 254
-    while e:
-        if e & 1:
-            r = _gmul(r, base)
-        base = _gmul(base, base)
-        e >>= 1
-    return r
-
-
-def _sbox_byte(x):
-    inv = _gf_inv(x)
-    s = inv
-    out = inv
-    for _ in range(4):
-        s = ((s << 1) | (s >> 7)) & 0xff
-        out ^= s
-    return (out ^ 0x63) & 0xff
-
-
-_SBOX = [_sbox_byte(i) for i in range(256)]
-_INV_SBOX = [0] * 256
-for _i, _v in enumerate(_SBOX):
-    _INV_SBOX[_v] = _i
-_RCON = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36]
-
-
-def _expand_key128(key):
-    w = [list(key[4 * i:4 * i + 4]) for i in range(4)]
-    for i in range(4, 44):
-        t = w[i - 1]
-        if i % 4 == 0:
-            rot = [t[1], t[2], t[3], t[0]]
-            t = [_SBOX[rot[0]] ^ _RCON[i // 4 - 1], _SBOX[rot[1]], _SBOX[rot[2]], _SBOX[rot[3]]]
-        w.append([w[i - 4][j] ^ t[j] for j in range(4)])
-    return w
-
-
-def _roundkeys(w):
-    rk = []
-    for R in range(11):
-        row = []
-        for c in range(4):
-            for r in range(4):
-                row.append(w[4 * R + c][r])
-        rk.append(row)
-    return rk
-
-
-def _inv_shift_rows(s):
-    t = [0] * 16
-    for r in range(4):
-        for c in range(4):
-            t[r + 4 * c] = s[r + 4 * ((c - r) % 4)]
-    return t
-
-
-def _inv_mix_columns(s):
-    m = [0] * 16
-    for c in range(4):
-        col = s[4 * c:4 * c + 4]
-        m[4 * c + 0] = _gmul(col[0], 14) ^ _gmul(col[1], 11) ^ _gmul(col[2], 13) ^ _gmul(col[3], 9)
-        m[4 * c + 1] = _gmul(col[0], 9) ^ _gmul(col[1], 14) ^ _gmul(col[2], 11) ^ _gmul(col[3], 13)
-        m[4 * c + 2] = _gmul(col[0], 13) ^ _gmul(col[1], 9) ^ _gmul(col[2], 14) ^ _gmul(col[3], 11)
-        m[4 * c + 3] = _gmul(col[0], 11) ^ _gmul(col[1], 13) ^ _gmul(col[2], 9) ^ _gmul(col[3], 14)
-    return m
-
-
-def _aes128_ecb_decrypt_block(block16, key16):
-    w = _expand_key128(list(key16))
-    rk = _roundkeys(w)
-    s = list(block16)
-    s = [a ^ b for a, b in zip(s, rk[10])]
-    for rnd in range(9, 0, -1):
-        s = [_INV_SBOX[x] for x in s]
-        s = _inv_shift_rows(s)
-        s = [a ^ b for a, b in zip(s, rk[rnd])]
-        s = _inv_mix_columns(s)
-    s = [_INV_SBOX[x] for x in s]
-    s = _inv_shift_rows(s)
-    s = [a ^ b for a, b in zip(s, rk[0])]
-    return bytes(s)
-
-
-def _waf_aes_cbc(data, key16, iv16):
-    out = bytearray()
-    prev = list(iv16)
-    for i in range(0, len(data), 16):
-        dec = _aes128_ecb_decrypt_block(list(data[i:i + 16]), key16)
-        out += bytes(a ^ b for a, b in zip(dec, prev))
-        prev = list(data[i:i + 16])
-    return bytes(out)
-
-
-def _load_cookie():
-    try:
-        raw = json.load(open(_COOKIE_FILE, "r"))
-        if time.time() - float(raw.get("ts", 0)) < 5 * 3600 and raw.get("c"):
-            return raw["c"]
-    except (OSError, ValueError, TypeError):
-        pass
-    return None
-
-
-def _save_cookie(cookie):
-    try:
-        with open(_COOKIE_FILE, "w") as fh:
-            json.dump({"c": cookie, "ts": time.time()}, fh)
-    except OSError:
-        pass
-
-
-def _solve_waf():
-    for _ in range(5):
-        text = _http(None, None, 20.0)
-        hexes = re.findall(r'toNumbers\("([0-9a-f]+)"\)', text)
-        if len(hexes) >= 3:
-            try:
-                cookie = _waf_aes_cbc(bytes.fromhex(hexes[2]), bytes.fromhex(hexes[0]), bytes.fromhex(hexes[1])).hex()
-                _save_cookie(cookie)
-                return cookie
-            except (ValueError, IndexError):
-                pass
-        time.sleep(0.4)
-    return None
-
-
-class _Session:
-    def __init__(self):
-        u = urllib.parse.urlsplit(HUB_URL)
-        self.host = u.netloc
-        self.path = u.path or "/"
-        self.port = u.port or 443
-        self._lock = threading.Lock()
-        self._conn = None
-        self.rtt_ms = 0
-
-    def raw(self, body, cookie, timeout):
-        headers = {"User-Agent": _UA, "Accept": "application/json, text/plain, */*"}
-        if body is not None:
-            headers["Content-Type"] = "application/x-www-form-urlencoded"
-        if cookie:
-            headers["Cookie"] = "__test=" + cookie
-        method = "POST" if body is not None else "GET"
-        last = None
-        for _ in range(2):
-            with self._lock:
-                try:
-                    if self._conn is None:
-                        self._conn = http.client.HTTPSConnection(self.host, self.port, timeout=timeout)
-                    self._conn.request(method, self.path, body=body, headers=headers)
-                    t0 = time.time()
-                    data = self._conn.getresponse().read()
-                    self.rtt_ms = int((time.time() - t0) * 1000)
-                    return data.decode("utf-8", "replace")
-                except Exception as exc:
-                    last = exc
-                    self._conn = None
-        raise RuntimeError("relay unreachable: %s" % last)
-
-
-_SESSION = _Session()
-
-
-def _http(body, cookie, timeout):
-    return _SESSION.raw(body, cookie, timeout)
-
-
-def _post(params, timeout=8.0):
-    body = urllib.parse.urlencode(params).encode("utf-8")
-    cookie = _load_cookie() or _solve_waf()
-    if not cookie:
-        raise RuntimeError("relay unreachable")
-    for _ in range(3):
-        text = _http(body, cookie, timeout)
-        try:
-            return json.loads(text)
-        except (ValueError, TypeError):
-            cookie = _solve_waf()
-            if not cookie:
-                raise RuntimeError("relay unreachable")
-    raise RuntimeError("relay unreachable")
-
-
-class _Hub:
-    def __init__(self, role, name):
-        self.role = role
-        self.name = name
-        self.room = ""
-        self.peer = None
-        self.host_peer = None
-        self.pid = None
-        self.peer_map = {}
-        self.role_map = {}
-        self._next_pid = 1
-        self._last_seq = 0
-        self._stop = threading.Event()
-        self._thread = None
-        self.q = queue.Queue()
-        self._out = queue.Queue()
-        self.rtt_ms = 0
-
-    def _join(self, timeout):
-        deadline = time.time() + timeout
-        last = "unknown"
-        while not self._stop.is_set():
-            try:
-                r = _post({"action": "join", "room": self.room, "name": self.name, "role": self.role})
-            except Exception as exc:
-                r = {"error": "network: %s" % exc.__class__.__name__}
-            if "peer" in r:
-                self.peer = r["peer"]
-                return
-            last = r.get("error", "unknown")
-            if self.role == "host" and last in ("host_taken", "full"):
-                raise RuntimeError("Room is already hosted. Press H again for a new code.")
-            if self.role == "client" and last == "full":
-                raise RuntimeError("Room is full.")
-            if time.time() >= deadline:
-                if last == "no_host":
-                    raise TimeoutError("No host in that room. Double-check the room code.")
-                raise TimeoutError("Relay unreachable. Check your connection.")
-            time.sleep(1.0)
-
-    def _start_polling(self):
-        def loop():
-            delay = POLL_EVERY
-            while not self._stop.is_set():
-                try:
-                    while True:
-                        p = self._out.get_nowait()
-                        try:
-                            _post(p, timeout=6.0)
-                        except Exception:
-                            pass
-                except queue.Empty:
-                    pass
-                try:
-                    r = _post({"action": "poll", "room": self.room, "peer": self.peer,
-                               "last_seq": self._last_seq}, timeout=6.0)
-                    self.rtt_ms = _SESSION.rtt_ms
-                    if r.get("error") == "slow_down":
-                        delay = 1.0
-                    elif r.get("msgs"):
-                        delay = POLL_ACTIVE
-                    else:
-                        delay = POLL_EVERY
-                    self._last_seq = max(self._last_seq, int(r.get("seq", 0)))
-                    for m in r.get("msgs", []):
-                        self._route(m)
-                except Exception:
-                    delay = min(delay + 0.5, 2.0)
-                self._stop.wait(delay)
-        self._thread = threading.Thread(target=loop, daemon=True)
-        self._thread.start()
-
-    def _route(self, m):
-        src = m.get("from")
-        try:
-            obj = json.loads(m.get("data", ""))
-        except (TypeError, ValueError):
-            return
-        if not isinstance(obj, dict):
-            return
-        if src == "hub":
-            if obj.get("t") == "_joined":
-                self._on_joined(obj)
-            elif obj.get("t") == "_left":
-                self._on_left(obj)
-            return
-        self._on_peer_msg(src, obj)
-
-    def _on_joined(self, obj):
-        pass
-
-    def _on_left(self, obj):
-        pass
-
-    def _on_peer_msg(self, src, obj):
-        pass
-
-    def _send_to(self, to, obj):
-        if self.peer is None:
-            return
-        payload = json.dumps(obj, separators=(",", ":"))
-        self._out.put({"action": "send", "room": self.room, "peer": self.peer, "to": to, "data": payload})
-
-    def _leave(self):
-        if self.peer is not None:
-            self._out.put({"action": "leave", "room": self.room, "peer": self.peer})
-
-    def _stop_thread(self):
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=1.0)
-            self._thread = None
-
-
-class Host(_Hub):
-    def __init__(self, name="Host"):
-        super().__init__("host", name[:16])
-
-    def start(self, room, timeout=25.0):
-        self.room = _clean_room(room)
-        self._join(timeout)
-        self._start_polling()
-        return self
-
-    def _on_joined(self, obj):
-        if obj.get("role") != "client":
-            return
-        peer = obj.get("peer")
-        pid = self._next_pid
-        if pid > MAX_CLIENTS:
-            self._send_to(peer, {"t": "bye", "why": "full"})
-            return
-        self._next_pid += 1
-        self.peer_map[pid] = peer
-        self.role_map[peer] = pid
-        self._send_to(peer, {"t": "welcome", "id": pid, "host": self.name})
-        self.q.put((pid, {"t": "joined", "name": obj.get("name", "Player%d" % pid)}))
-
-    def _on_left(self, obj):
-        peer = obj.get("peer")
-        pid = self.role_map.pop(peer, None)
-        if pid is not None:
-            self.peer_map.pop(pid, None)
-            self.q.put((pid, {"t": "left"}))
-
-    def _on_peer_msg(self, src, obj):
-        pid = self.role_map.get(src)
-        if pid is not None:
-            self.q.put((pid, obj))
-
-    def poll(self):
-        out = []
-        while True:
-            try:
-                out.append(self.q.get_nowait())
-            except queue.Empty:
-                return out
-
-    def broadcast(self, obj, only=None):
-        if only is not None:
-            peer = self.peer_map.get(only)
-            if peer:
-                self._send_to(peer, obj)
-            return
-        if self.peer_map:
-            for peer in list(self.peer_map.values()):
-                self._send_to(peer, obj)
-        else:
-            self._send_to("all", obj)
-
-    def stop(self):
-        self._leave()
-        self._stop_thread()
-
-
-class Client(_Hub):
-    def __init__(self):
-        super().__init__("client", "Player")
-        self.connected = False
-
-    def connect(self, room, name="Player", timeout=30.0):
-        self.name = (name or "Player")[:16]
-        self.room = _clean_room(room)
-        self._join(timeout)
-        self.connected = True
-        self._start_polling()
-        deadline = time.time() + 15.0
-        while self.pid is None and time.time() < deadline:
-            if not self.connected:
-                raise TimeoutError("Host left the room before the handshake finished.")
-            time.sleep(0.05)
-        if self.pid is None:
-            self.close()
-            raise TimeoutError("Host is not responding. Try joining again.")
-        return self
-
-    def _on_joined(self, obj):
-        if obj.get("role") == "host":
-            self.host_peer = obj.get("peer")
-
-    def _on_left(self, obj):
-        if obj.get("role") == "host" or obj.get("peer") == self.host_peer:
-            self.host_peer = None
-            self.connected = False
-            self.q.put({"t": "bye", "why": "host_left"})
-
-    def _on_peer_msg(self, src, obj):
-        if obj.get("t") == "welcome" and self.pid is None:
-            try:
-                self.pid = int(obj.get("id", 0))
-            except (TypeError, ValueError):
-                self.pid = 0
-        self.q.put(obj)
-
-    def poll(self):
-        out = []
-        while True:
-            try:
-                out.append(self.q.get_nowait())
-            except queue.Empty:
-                return out
-
-    def send(self, obj):
-        if not self.connected or self.host_peer is None or self.pid is None:
-            return False
-        self._send_to(self.host_peer, obj)
-        return True
-
-    def close(self):
-        self.connected = False
-        self._leave()
-        self._stop_thread()
+        text(screen, "ENTER = new run      C = keep going (endless)      M = menu", 26, c, 578, (150, 255, 185), center=True)
 
 
 def main():
@@ -8547,10 +7577,6 @@ def main():
     while True:
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
-                if g.host:
-                    g.host.stop()
-                if g.client:
-                    g.client.close()
                 g.save_on_exit()
                 pygame.quit()
                 sys.exit()
@@ -8569,7 +7595,6 @@ def main():
         kp = pygame.key.get_pressed()
         ks = KState(set(g.pressed) | {k for k in NET_KEYS if kp[k]})
         g.update(ks)
-        g.net_tick(ks)
         g.draw()
         ww, wh = window.get_size()
         if int_scale:
