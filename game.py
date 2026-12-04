@@ -2061,7 +2061,7 @@ class Player:
                 self.pet["pow"] = self.pet.get("pow", 1.0) + 0.2
                 g.float_text(self.x, self.y - 22, "PIP FEROUS!", (96, 165, 250))
                 return
-            self.pet = g._make_pet(self.x, self.y + 14)
+            self.pet = g._make_pet(self.x, self.y + 12)
             g.float_text(self.x, self.y - 24, "PIP JOINS!", (96, 165, 250))
         g.burst(self.x, self.y, (150, 210, 255), 18, 2.2, 30, 2, 0.01)
         sfx("pickup")
@@ -4654,7 +4654,7 @@ class Game:
         self.floor = 1
         self.players = [Player()]
         self.player = self.players[0]
-        self.player.pet = self._make_pet(self.player.x, self.player.y + 14)
+        self.player.pet = self._make_pet(self.player.x, self.player.y + 12)
         self.remote_state = {}
         self.remote_prev = {}
         self.net_key = None
@@ -4842,7 +4842,7 @@ class Game:
                 carried = q.mounted
                 q.mounted = None
                 if q.pet:
-                    q.pet["x"], q.pet["y"] = q.x, q.y + 22
+                    q.pet["x"], q.pet["y"] = q.x, q.y + 13
                 if carried and not carried.get("broken"):
                     m2 = dict(carried)
                     m2["x"], m2["y"] = clamp(q.x, 24, RPW - 24), clamp(q.y, 24, RPH - 24)
@@ -5764,7 +5764,7 @@ class Game:
         r.mount = self._mount_obj(24 * T + 8, 13 * T + 8)
         r.allys = [self._make_ally(16 * T + 8, 13 * T + 8, {"name": "INFERNO"})]
         p = self.player
-        p.pet = self._make_pet(p.x, p.y + 14)
+        p.pet = self._make_pet(p.x, p.y + 12)
         p.relics = [0, 1, 2]
         p.relic = 0
         p._relic_stat(0, True)
@@ -6144,7 +6144,7 @@ class Game:
         self.world_ready = False
         self.players = [Player()]
         self.player = self.players[0]
-        self.player.pet = self._make_pet(self.player.x, self.player.y + 14)
+        self.player.pet = self._make_pet(self.player.x, self.player.y + 12)
         self.remote_state = {}
         self.remote_prev = {}
         self.state = "menu"
@@ -6802,9 +6802,9 @@ class Game:
                     pdx, pdy = pt["x"] - p.x, pt["y"] - p.y
                     pd = math.hypot(pdx, pdy)
                     if pd < 3:
-                        otx, oty = p.x, p.y + 22
+                        otx, oty = p.x, p.y + 13
                     else:
-                        otx, oty = p.x + pdx / pd * 22, p.y + pdy / pd * 22
+                        otx, oty = p.x + pdx / pd * 13, p.y + pdy / pd * 13
                     adx, ady = otx - pt["x"], oty - pt["y"]
                     ad = math.hypot(adx, ady)
                     if ad > 0.5:
@@ -7382,46 +7382,28 @@ class Game:
         pounce = pt.get("pounce", 0) > 0
         moving = pt.get("moving")
         mv = ((t // 5) % 2) if moving else 0
-        blink = 1 if (t % 53) < 4 else 0
-        sway = int(round(1.6 * math.sin(t * 0.35))) if moving else int(round(1.6 * math.sin(t * 0.11)))
-        br = int(round(math.sin(t * 0.12))) if not pounce else 0
-        if not pounce:
-            Y += int(round(0.7 * math.sin(t * 0.09)))
-        BODY, BODY2, OUT, GILL, GILLT, EYE, PUP, CHEEK, MOUTH = (150, 212, 235), (214, 242, 250), (34, 68, 92), (246, 140, 170), (255, 200, 214), (255, 255, 255), (24, 44, 70), (255, 150, 176), (44, 64, 92)
-        shadow(c, X, Y + 9, 1.0 if not pounce else 0.55)
-        glow(c, X, Y, 15, (120, 220, 235), 64)
-        s = pygame.Surface((42, 42), pygame.SRCALPHA)
+        fx = pt.get("fx", 1)
+        bob = int(round(0.7 * math.sin(t * 0.11)))
+        BODY, BODY2, OUT, FIN, PUP = (150, 212, 235), (206, 236, 248), (34, 68, 92), (104, 186, 210), (22, 42, 66)
+        shadow(c, X, Y + 6, 0.75 if not pounce else 0.45)
+        glow(c, X, Y, 9, (120, 220, 235), 46)
+        s = pygame.Surface((30, 24), pygame.SRCALPHA)
         s.fill((0, 0, 0, 0))
-        cx = 21
-        gy = 13 + br
-        for sgn in (-1, 1):
-            for b, tp in [
-                ((cx + sgn * 8, gy - 2), (cx + sgn * (15 + sway), gy - 5)),
-                ((cx + sgn * 9, gy + 2), (cx + sgn * (17 + sway), gy + 1)),
-                ((cx + sgn * 8, gy + 6), (cx + sgn * (14 - sway), gy + 9)),
-            ]:
-                pygame.draw.line(s, GILL, b, tp, 3)
-                pygame.draw.circle(s, GILLT, tp, 2)
-        pygame.draw.ellipse(s, OUT, (cx - 12, gy - 4, 24, 19))
-        pygame.draw.ellipse(s, BODY, (cx - 11, gy - 3, 22, 17))
-        pygame.draw.ellipse(s, BODY2, (cx - 7, gy + 4, 14, 8))
-        if not pounce:
-            for f in [(cx - 8, 24 + br - mv, 5, 4), (cx + 3, 24 + br - (1 - mv), 5, 4)]:
-                pygame.draw.rect(s, OUT, f, border_radius=2)
-        ecy = gy + 1
-        for ex in (cx - 5, cx + 5):
-            if blink:
-                pygame.draw.line(s, PUP, (ex - 2, ecy), (ex + 2, ecy), 1)
-            else:
-                pygame.draw.ellipse(s, EYE, (ex - 3, ecy - 3, 6, 7))
-                pygame.draw.ellipse(s, PUP, (ex - 2, ecy - 2, 4, 5))
-                pygame.draw.circle(s, (255, 255, 255), (ex - 1, ecy - 1), 1)
-        for sgn in (-1, 1):
-            pygame.draw.ellipse(s, CHEEK, (cx + sgn * 8 - 2, ecy + 4, 4, 3))
-        pygame.draw.arc(s, MOUTH, (cx - 4, ecy + 2, 8, 6), math.pi * 0.2, math.pi * 0.8, 2)
+        x, y = 4, 13 + (bob if not pounce else 0)
+        pygame.draw.polygon(s, OUT, [(x + 15, y - 4), (x + 25, y - 7), (x + 23, y + 1), (x + 25, y + 8), (x + 15, y + 4)])
+        pygame.draw.polygon(s, FIN, [(x + 15, y - 3), (x + 23, y - 5), (x + 21, y + 1), (x + 23, y + 7), (x + 15, y + 3)])
+        pygame.draw.polygon(s, OUT, [(x - 1, y - 4), (x + 3, y - 9), (x + 8, y - 4)])
+        pygame.draw.polygon(s, FIN, [(x, y - 4), (x + 3, y - 8), (x + 7, y - 4)])
+        pygame.draw.ellipse(s, OUT, (x - 1, y - 5, 20, 11))
+        pygame.draw.ellipse(s, BODY, (x, y - 4, 18, 9))
+        pygame.draw.ellipse(s, BODY2, (x + 2, y + 1, 12, 3))
+        pygame.draw.circle(s, PUP, (x + 5, y - 1), 2)
+        pygame.draw.circle(s, (255, 255, 255), (x + 4, y - 2), 1)
         if pounce:
-            s = pygame.transform.scale(s, (40, 30))
-        c.blit(s, (X - s.get_width() // 2, Y - 15))
+            s = pygame.transform.scale(s, (28, 20))
+        if fx > 0:
+            s = pygame.transform.flip(s, True, False)
+        c.blit(s, (X - s.get_width() // 2, Y - 8))
 
     def draw_companions(self, c, cx, cy):
         for p in self.players:
