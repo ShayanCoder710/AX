@@ -141,7 +141,7 @@ class KState:
         return i in self.k
 
 
-NET_KEYS = (
+INPUT_KEYS = (
             pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d,
             pygame.K_j, pygame.K_z,
             pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN,
@@ -5875,7 +5875,7 @@ class Game:
             self.focused = bool(ev.gain)
             if ev.gain:
                 kp = pygame.key.get_pressed()
-                self.pressed = set(k for k in NET_KEYS if kp[k])
+                self.pressed = set(k for k in INPUT_KEYS if kp[k])
             else:
                 self.pressed.clear()
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
@@ -7424,7 +7424,7 @@ def main():
                 continue
             g.event(ev)
         kp = pygame.key.get_pressed()
-        ks = KState(set(g.pressed) | {k for k in NET_KEYS if kp[k]})
+        ks = KState(set(g.pressed) | {k for k in INPUT_KEYS if kp[k]})
         g.update(ks)
         g.draw()
         ww, wh = window.get_size()
